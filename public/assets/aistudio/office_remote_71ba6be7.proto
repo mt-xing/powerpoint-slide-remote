@@ -1,0 +1,137 @@
+// Office Remote 1.2.0.0 wire protocol (PowerPoint subset).
+//
+// Transport: Bluetooth Classic RFCOMM to a paired PC.
+//   Service UUID 9C4CFABE-0B66-4E4F-986B-654FA784B985 (name "OfficeGlass").
+// Frame: 4-byte little-endian length, then one Command. A length of 0 is a heartbeat.
+//
+// IDs: phone    = com.microsoft.office.glass.phone
+//      service  = com.microsoft.office.glass.service
+//      a deck   = the doc_id from the document list
+//
+// Startup, all to the service with no source_uri:
+//   1. "Helo" + VersionInfo{"1.0.27.0","1.2.0.0"}   -> wait for "Helo"
+//   2. "Register"                                   -> wait for "Confirmed"
+//   3. "AddRoleRequest" + StringValue{"Role.Controller"}
+//   4. send a heartbeat every 1000 ms from here on
+//   5. "GetAllOpenDocument" (source = phone)        -> "GetAllOpenDocumentResponse"
+//
+// Open a deck (source = phone, target = doc_id):
+//   "StartPresentation", then "GetSlideshowContent" + SlideshowRequest.
+syntax = "proto2";
+package officeremote;
+option java_package = "officeremote.wire";
+option java_multiple_files = true;
+
+message Command {
+  optional string source_uri = 1;
+  optional string target_uri = 2;
+  optional string action = 3;
+  optional PayloadStore payload = 10;
+}
+
+message PayloadStore {
+  optional int32 payload_id = 1;     // see PayloadId
+  optional bytes message_bytes = 2;  // the serialized payload message
+}
+
+enum PayloadId {
+  PAYLOAD_NONE = 0;
+  STRING = 11;                 // StringValue
+  SLIDE_NUMBER = 60;
+  SLIDESHOW = 61;
+  DOCUMENT = 62;
+  DOCUMENT_LIST = 63;
+  LASER_POINTER = 64;
+  SLIDE = 70;
+  VERSION_INFO = 75;
+  DISCONNECT_REASON = 76;
+  SLIDESHOW_REQUEST = 86;
+  MEDIA_ACTION = 89;
+}
+
+message StringValue { optional string value = 1; }
+
+message VersionInfo {
+  optional string protocol_version = 1;
+  optional string build_tag = 2;
+}
+
+enum DisconnectCode {
+  NOT_SPECIFIED = 0;
+  INCOMPATIBLE_VERSION = 1;
+  PROTOCOL_VIOLATION = 2;
+  USER_ALREADY_CONNECTED = 3;
+  SHUTTING_DOWN = 4;
+  TIMED_OUT_OR_CANCELLED = 5;
+}
+
+message DisconnectReason {
+  optional DisconnectCode code = 1;
+  optional string param = 2;
+}
+
+message DocumentMetadata {
+  map<string, string> data = 1;
+  optional string app_uri = 2;  // com.microsoft.office.glass.powerpoint
+  optional string title = 3;
+  optional string doc_uri = 4;
+  optional bool pinned = 5;
+}
+
+message DocumentPayload {
+  optional string doc_id = 1;
+  optional DocumentMetadata metadata = 2;
+}
+
+message DocumentListPayload { repeated DocumentPayload documents = 1; }
+
+message SlideshowRequest {
+  optional int32 thumb_height = 1;
+  optional int32 cache_sequence_number = 2;
+}
+
+message SlideshowPayload {
+  optional string title = 1;
+  repeated SlidePayload slides = 2;
+  optional int32 slide_count = 3;
+}
+
+enum MediaObjectType { OTHER_MEDIA = 0; VIDEO = 1; AUDIO = 2; }
+
+message MediaObject {
+  optional string shape_id = 1;
+  optional MediaObjectType type = 2;
+  optional string display_name = 3;
+}
+
+message SlidePayload {
+  optional string display_title = 1;
+  optional string display_notes = 2;
+  optional bytes thumbnail = 3;
+  optional int32 slide_number = 4;
+  optional int32 slide_count = 5;
+  optional int32 show_duration = 6;
+  optional int32 slide_id = 7;
+  optional int32 slide_timing = 8;
+  optional string section_name = 9;
+  optional bool is_hidden = 10;
+  optional int32 cache_sequence_number = 11;
+  repeated MediaObject media = 12;
+  optional int32 media_count = 13 [default = -1];
+}
+
+message SlideNumber { optional int32 slide_number = 1; }
+
+message LaserPointerPayload {
+  optional bool pointer_on = 1;
+  optional double x_pos = 2;  // 0..1, fraction of slide width
+  optional double y_pos = 3;  // 0..1, fraction of slide height
+  optional string token = 4;  // random GUID, constant per session
+}
+
+enum MediaActionType { NOT_SET = 0; PLAY = 1; PAUSE = 2; PLAY_PAUSE = 3; }
+
+message MediaAction {
+  optional string shape_id = 1;
+  optional MediaActionType action = 2;
+}

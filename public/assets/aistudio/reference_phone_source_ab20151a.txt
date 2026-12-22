@@ -1,0 +1,3769 @@
+Phone side: original Android app
+Decompiled C#, for reference only. It is not expected to compile.
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/ActionEvent.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public class ActionEvent
+{
+	public delegate void ActionHandler(Command cmd);
+	public ActionEventRunMode RunMode;
+	public event ActionHandler Event;
+	public async Task Fire(Command command)
+	{
+		if (RunMode == ActionEventRunMode.Async)
+		{
+			await Task.Run(() =>
+			{
+				FireSync(command);
+			});
+		}
+		else
+		{
+			FireSync(command);
+		}
+	}
+	private void FireSync(Command command)
+	{
+		Event(command);
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/ActionEventRunMode.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public enum ActionEventRunMode
+{
+	Sync,
+	Async
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/AssemblyExtension.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public static class AssemblyExtension
+{
+	public static string GetBuildTag(this Assembly a)
+	{
+		List<string> list = new List<string>();
+		AssemblyConfigurationAttribute customAttribute = a.GetCustomAttribute<AssemblyConfigurationAttribute>();
+		if (customAttribute != null)
+		{
+			list.Add(customAttribute.Configuration);
+		}
+		string item = a.GetName().Version.ToString();
+		list.Add(item);
+		return string.Join(" ", list.ToArray());
+	}
+	public static string GetProtocolVersion(this Assembly a)
+	{
+		AssemblyProtocolVersionAttribute customAttribute = a.GetCustomAttribute<AssemblyProtocolVersionAttribute>();
+		if (customAttribute != null)
+		{
+			return customAttribute.ToString();
+		}
+		return string.Empty;
+	}
+	public static string GetMinimumClientVersionSupported(this Assembly a)
+	{
+		AssemblyMinimumClientVersionSupportedAttribute customAttribute = a.GetCustomAttribute<AssemblyMinimumClientVersionSupportedAttribute>();
+		if (customAttribute != null)
+		{
+			return customAttribute.ToString();
+		}
+		return string.Empty;
+	}
+	public static string GetMinimumServerVersionSupported(this Assembly a)
+	{
+		AssemblyMinimumServerVersionSupportedAttribute customAttribute = a.GetCustomAttribute<AssemblyMinimumServerVersionSupportedAttribute>();
+		if (customAttribute != null)
+		{
+			return customAttribute.ToString();
+		}
+		return string.Empty;
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/AssemblyMinimumClientVersionSupportedAttribute.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[AttributeUsage(AttributeTargets.Assembly)]
+public class AssemblyMinimumClientVersionSupportedAttribute : AssemblySupportedVersionAttribute
+{
+	public AssemblyMinimumClientVersionSupportedAttribute(string a)
+		: base(a)
+	{
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/AssemblyMinimumServerVersionSupportedAttribute.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[AttributeUsage(AttributeTargets.Assembly)]
+public class AssemblyMinimumServerVersionSupportedAttribute : AssemblySupportedVersionAttribute
+{
+	public AssemblyMinimumServerVersionSupportedAttribute(string a)
+		: base(a)
+	{
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/AssemblyProtocolVersionAttribute.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[AttributeUsage(AttributeTargets.Assembly)]
+public class AssemblyProtocolVersionAttribute : AssemblySupportedVersionAttribute
+{
+	public AssemblyProtocolVersionAttribute(string a)
+		: base(a)
+	{
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/AssemblySupportedVersionAttribute.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[AttributeUsage(AttributeTargets.Assembly, Inherited = true, AllowMultiple = false)]
+public abstract class AssemblySupportedVersionAttribute : Attribute
+{
+	private string ver;
+	public AssemblySupportedVersionAttribute()
+		: this(string.Empty)
+	{
+	}
+	public AssemblySupportedVersionAttribute(string minVer)
+	{
+		ver = minVer;
+	}
+	public override string ToString()
+	{
+		return ver;
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/CapturePayload.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class CapturePayload
+{
+	[ProtoMember(1)]
+	public string fileName;
+	[ProtoMember(2)]
+	public byte[] image;
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/ChannelClosedEventArgs.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public class ChannelClosedEventArgs : EventArgs
+{
+	public DisconnectReason reason;
+	public ChannelClosedEventArgs()
+	{
+		reason = new DisconnectReason();
+	}
+	public ChannelClosedEventArgs(DisconnectReason reason)
+	{
+		this.reason = reason;
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/Command.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract(/*Could not decode attribute arguments.*/)]
+public class Command
+{
+	[ProtoMember(1, IsRequired = true)]
+	public string source_uri;
+	[ProtoMember(2, IsRequired = true)]
+	public string target_uri;
+	[ProtoMember(3, IsRequired = true)]
+	public string action;
+	[ProtoMember(10)]
+	private PayloadStore serialized_payload;
+	[ProtoIgnore]
+	public object payload
+	{
+		get
+		{
+			if (serialized_payload == null)
+			{
+				return null;
+			}
+			return serialized_payload.payload;
+		}
+		set
+		{
+			if (value == null || !object.ReferenceEquals(payload, value))
+			{
+				serialized_payload = PayloadStore.FromPayload(value);
+			}
+		}
+	}
+	public override bool Equals(object other)
+	{
+		if (other is Command command && source_uri == command.source_uri && target_uri == command.target_uri && action == command.action)
+		{
+			return object.Equals(serialized_payload, command.serialized_payload);
+		}
+		return false;
+	}
+	public override int GetHashCode()
+	{
+		int num = 13;
+		if (source_uri != null)
+		{
+			num = (num * 397) ^ source_uri.GetHashCode();
+		}
+		if (target_uri != null)
+		{
+			num = (num * 397) ^ target_uri.GetHashCode();
+		}
+		if (action != null)
+		{
+			num = (num * 397) ^ action.GetHashCode();
+		}
+		if (serialized_payload != null)
+		{
+			num = (num * 397) ^ serialized_payload.GetHashCode();
+		}
+		return num;
+	}
+	public Command()
+	{
+	}
+	public Command(object payload = null)
+	{
+		this.payload = payload;
+	}
+	public override string ToString()
+	{
+		string text = ((serialized_payload != null) ? serialized_payload.ToString() : "-");
+		return string.Format("s:{0}/t:{1}/a:{2}/p:{3}", new object[4]
+		{
+			Configuration.FormatIdForDisplay(source_uri ?? "<no source>", 40),
+			Configuration.FormatIdForDisplay(target_uri ?? "<no target>", 40),
+			action,
+			text
+		});
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/CommandDispatcher.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public class CommandDispatcher
+{
+	protected ICommandTransceiver cTrans;
+	protected Dictionary<string, ActionEvent> handlers;
+	public CommandDispatcher()
+	{
+		handlers = new Dictionary<string, ActionEvent>();
+	}
+	public CommandDispatcher(ICommandTransceiver cTrans)
+	{
+		handlers = new Dictionary<string, ActionEvent>();
+		if (cTrans != null)
+		{
+			SetTransceiver(cTrans);
+		}
+	}
+	public void SetTransceiver(ICommandTransceiver cTrans)
+	{
+		UnsetTransceiver();
+		this.cTrans = cTrans;
+		this.cTrans.CommandReceived += channel_CommandReceived;
+	}
+	public void UnsetTransceiver()
+	{
+		if (cTrans != null)
+		{
+			cTrans.CommandReceived -= channel_CommandReceived;
+			cTrans = null;
+		}
+	}
+	public void RegisterHandler(string key, ActionEvent.ActionHandler callback)
+	{
+		ActionEvent actionEvent = GetActionHandler(key);
+		if (actionEvent == null)
+		{
+			actionEvent = AddActionHandler(key);
+		}
+		actionEvent.Event += callback;
+	}
+	public ActionEvent GetActionHandler(string key)
+	{
+		ActionEvent result = null;
+		if (handlers.ContainsKey(key))
+		{
+			result = handlers[key];
+		}
+		return result;
+	}
+	protected virtual void Dispatch(Command cmd)
+	{
+		DispatchInternal(cmd);
+	}
+	protected async Task DispatchInternal(Command cmd)
+	{
+		if (cmd != null && cmd.action != null)
+		{
+			ActionEvent actionHandler = GetActionHandler(cmd.action);
+			if (actionHandler != null)
+			{
+				await actionHandler.Fire(cmd);
+			}
+		}
+	}
+	private void channel_CommandReceived(object sender, CommandReceivedEventArgs e)
+	{
+		Command command = e.command;
+		Dispatch(command);
+	}
+	protected ActionEvent AddActionHandler(string key)
+	{
+		ActionEvent actionEvent = new ActionEvent();
+		handlers.Add(key, actionEvent);
+		return actionEvent;
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/CommandReceivedEventArgs.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public class CommandReceivedEventArgs : EventArgs
+{
+	public Command command { get; set; }
+	public CommandReceivedEventArgs(Command command)
+	{
+		this.command = command;
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/Comment.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class Comment
+{
+	[ProtoMember(5)]
+	public int id;
+	[ProtoMember(6)]
+	public int headingIndex;
+	[ProtoMember(1)]
+	public string authorName { get; set; }
+	[ProtoMember(2)]
+	public string content { get; set; }
+	[ProtoMember(3)]
+	public bool isDone { get; set; }
+	[ProtoMember(4)]
+	public int replyLevel { get; set; }
+	public string ContentSingleLine => content.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ')
+		.Replace('\v', ' ');
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/CommentList.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class CommentList
+{
+	[ProtoMember(2)]
+	public int headingIndex;
+	[ProtoMember(1)]
+	public List<Comment> comments { get; set; }
+	public CommentList()
+	{
+		comments = new List<Comment>();
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/Configuration.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public static class Configuration
+{
+	public const string InternetExplorerEventsId = "com.microsoft.office.glass.ie.events";
+	public const string BluetoothServiceName = "OfficeGlass";
+	public const int ServerPort = 33333;
+	public static readonly Guid BluetoothServiceClassId = new Guid("9C4CFABE-0B66-4E4F-986B-654FA784B985");
+	public static string FormatIdForDisplay(string id, int maxLength = 0)
+	{
+		string value = null;
+		if (Targets.WellKnownIds.TryGetValue(id, out value))
+		{
+			value = $"{{{value}}}";
+		}
+		return (value ?? id).Ellipsize(maxLength, StringExtention.EllipsizeStrategy.Middle);
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/DisconnectCode.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public enum DisconnectCode
+{
+	NotSpecified,
+	IncompatibleVersion,
+	ProtocolViolation,
+	UserAlreadyConnected,
+	ShuttingDown,
+	TimedOutOrCancelled
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/DisconnectReason.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class DisconnectReason
+{
+	[ProtoMember(1)]
+	public DisconnectCode code;
+	[ProtoMember(2)]
+	public string param;
+	public DisconnectReason()
+	{
+		code = DisconnectCode.NotSpecified;
+	}
+	public DisconnectReason(DisconnectCode code, string param)
+	{
+		this.code = code;
+		this.param = param;
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/DocumentListPayload.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class DocumentListPayload
+{
+	[ProtoMember(1)]
+	public List<DocumentPayload> documents;
+	public DocumentListPayload()
+	{
+		documents = new List<DocumentPayload>();
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/DocumentMetadata.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class DocumentMetadata
+{
+	[ProtoMember(1)]
+	public Dictionary<string, string> Data;
+	[ProtoMember(2)]
+	public string AppUri;
+	[ProtoMember(3)]
+	public string Title;
+	[ProtoMember(4)]
+	public string DocUri;
+	[ProtoMember(5)]
+	public bool Pinned;
+	public DocumentMetadata()
+	{
+		Data = new Dictionary<string, string>();
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/DocumentPayload.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class DocumentPayload
+{
+	[ProtoMember(1)]
+	public string docId;
+	[ProtoMember(2)]
+	public DocumentMetadata metadata;
+	public DocumentPayload()
+	{
+		metadata = new DocumentMetadata();
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/DocumentRegistrationResponse.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class DocumentRegistrationResponse
+{
+	[ProtoMember(1)]
+	public string sourceDocId;
+	[ProtoMember(2)]
+	public string targetDocUri;
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/DocumentViewPayload.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class DocumentViewPayload
+{
+	[ProtoMember(1)]
+	public string title;
+	[ProtoMember(2)]
+	public List<PageViewPayload> pages;
+	[ProtoMember(3)]
+	public int pageCount;
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/ExceptionHelpers.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public static class ExceptionHelpers
+{
+	public static bool IsEquivalentTo(this Exception e, Type t, IExceptionMapper mapper)
+	{
+		Type type = ((object)e).GetType();
+		if (mapper != null)
+		{
+			type = mapper.PortableEquivalentFor(type) ?? type;
+		}
+		return type.GetTypeInfo().IsAssignableFrom(t.GetTypeInfo());
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/GoToHeadingPayload.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class GoToHeadingPayload
+{
+	[ProtoMember(1)]
+	public int headingNumber;
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/GoToPagePayload.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class GoToPagePayload
+{
+	[ProtoMember(1)]
+	public int pageNumber;
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/HeadingListPayload.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class HeadingListPayload
+{
+	[ProtoMember(1)]
+	public List<HeadingPayload> headings;
+	[ProtoMember(2)]
+	public bool commentCountOnly;
+	public HeadingListPayload()
+	{
+		headings = new List<HeadingPayload>();
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/HeadingPayload.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class HeadingPayload
+{
+	[ProtoMember(1)]
+	public string headingContent;
+	[ProtoMember(2)]
+	public int headingIndex;
+	[ProtoMember(3)]
+	public int headingLayer;
+	[ProtoMember(4)]
+	public int commentCount;
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/IChannel.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public interface IChannel : ICommandTransceiver
+{
+	bool IsConnected { get; }
+	IChannelMetadata Metadata { get; }
+	event EventHandler<ChannelClosedEventArgs> Closed;
+	void Disconnect();
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/IChannelMetadata.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public interface IChannelMetadata
+{
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/ICommandTransceiver.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public interface ICommandTransceiver
+{
+	event EventHandler<CommandReceivedEventArgs> CommandReceived;
+	bool Send(Command command);
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/IExceptionMapper.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public interface IExceptionMapper
+{
+	Type PortableEquivalentFor(Type originalType);
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/IProtocolUser.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public interface IProtocolUser
+{
+	DisconnectReason disconnectReason { get; set; }
+	Task<Command> NextCommandAsync(CancellationToken token);
+	void DispatchCommand(Command command);
+	void ProtocolDisconnect(Exception e);
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/IVersionAndFeaturesMetadata.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public interface IVersionAndFeaturesMetadata : IChannelMetadata
+{
+	int LocalVersionToRemoteVersionComparison { get; }
+	bool RemoteEndpointHasRequiredSupport { get; }
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/LaserPointerPayload.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class LaserPointerPayload
+{
+	[ProtoMember(1)]
+	public bool pointerOn;
+	[ProtoMember(2)]
+	public double xPos;
+	[ProtoMember(3)]
+	public double yPos;
+	[ProtoMember(4)]
+	public string token;
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/MediaAction.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class MediaAction
+{
+	[ProtoMember(1)]
+	public string shapeId;
+	[ProtoMember(2)]
+	public MediaActionType action;
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/MediaActionType.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public enum MediaActionType
+{
+	NotSet,
+	Play,
+	Pause,
+	PlayPause
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/MediaObject.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class MediaObject
+{
+	[ProtoMember(1)]
+	public string shapeId;
+	[ProtoMember(2)]
+	public MediaObjectType type;
+	[ProtoMember(3)]
+	public string displayName { get; set; }
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/MediaObjectState.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public enum MediaObjectState
+{
+	NotSet,
+	Stopped,
+	Playing,
+	Paused
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/MediaObjectType.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public enum MediaObjectType
+{
+	OtherMediaType,
+	Video,
+	Audio
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/Metadata.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public static class Metadata<T> where T : class, IChannelMetadata
+{
+	public static T From(IChannel chan)
+	{
+		return (T)chan.Metadata;
+	}
+	public static T FromOrDefault(IChannel chan)
+	{
+		return chan.Metadata as T;
+	}
+	public static R From<R>(IChannel chan, Func<T, R> getter)
+	{
+		return getter((T)chan.Metadata);
+	}
+	public static R FromOrDefault<R>(IChannel chan, Func<T, R> getter, R rDefault)
+	{
+		if (!(chan.Metadata is T arg))
+		{
+			return rDefault;
+		}
+		return getter(arg);
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/NamedObject.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class NamedObject : IComparable<NamedObject>
+{
+	[ProtoMember(1)]
+	public string id;
+	[ProtoMember(5)]
+	public string parentId;
+	[ProtoMember(2)]
+	public NamedObjectType type { get; set; }
+	[ProtoMember(3)]
+	public NamedObjectSubType subtype { get; set; }
+	[ProtoMember(4)]
+	public string displayName { get; set; }
+	[ProtoMember(6)]
+	public int nestedLevel { get; set; }
+	public int CompareTo(NamedObject other)
+	{
+		if (other != null)
+		{
+			return displayName.CompareTo(other.displayName);
+		}
+		return 1;
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/NamedObjectSubType.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public enum NamedObjectSubType
+{
+	None,
+	BarChart,
+	LineChart,
+	AreaChart,
+	BubbleChart,
+	ColumnChart,
+	CompoundChart,
+	DoughnutChart,
+	PieChart,
+	RadarChart,
+	ScatterChart,
+	StockChart
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/NamedObjectType.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public enum NamedObjectType
+{
+	SheetObject = 1,
+	ChartObject = 2,
+	PivotTableObject = 3,
+	ListObject = 4,
+	NameObject = 5,
+	Other = 0
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/NamedObjects.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class NamedObjects
+{
+	[ProtoMember(1)]
+	public List<NamedObject> objects { get; set; }
+	public NamedObjects()
+	{
+		objects = new List<NamedObject>();
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/PPTActions.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public static class PPTActions
+{
+	public const string ActivateApp = "ActivateApp";
+	public const string StartPresentation = "StartPresentation";
+	public const string EndPresentation = "EndPresentation";
+	public const string OpenFile = "OpenFile";
+	public const string PageUp = "PageUp";
+	public const string PageDown = "PageDown";
+	public const string GoToSlide = "GoToSlide";
+	public const string GetSlideshowContent = "GetSlideshowContent";
+	public const string SlideshowContent = "SlideshowContent";
+	public const string LaserPointer = "LaserPointer";
+	public const string SlideContent = "SlideContent";
+	public const string Capture = "Capture";
+	public const string GoToFirstSlide = "GoToFirstSlide";
+	public const string GoToLastSlide = "GoToLastSlide";
+	public const string ControlMedia = "ControlMedia";
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/PageViewPayload.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class PageViewPayload
+{
+	[ProtoMember(1)]
+	public byte[] thumbnail;
+	[ProtoMember(2)]
+	public int pageIndex;
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/PayloadStore.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract(/*Could not decode attribute arguments.*/)]
+internal sealed class PayloadStore
+{
+	[ProtoMember(1, IsRequired = true)]
+	private int payload_id = -1;
+	[ProtoMember(2, IsRequired = true)]
+	private byte[] message_bytes;
+	private object _cachedPayload;
+	internal object payload
+	{
+		get
+		{
+			PayloadFromBytes();
+			return _cachedPayload;
+		}
+	}
+	private int Length
+	{
+		get
+		{
+			BytesFromPayload();
+			if (message_bytes == null)
+			{
+				return 0;
+			}
+			return message_bytes.Length;
+		}
+	}
+	[ProtoAfterDeserialization]
+	private void OnDeserialized()
+	{
+		_cachedPayload = null;
+	}
+	public override bool Equals(object other)
+	{
+		if (other is PayloadStore payloadStore && object.Equals(_cachedPayload, payloadStore._cachedPayload) && payload_id == payloadStore.payload_id)
+		{
+			return Enumerable.SequenceEqual(message_bytes, payloadStore.message_bytes);
+		}
+		return false;
+	}
+	public override int GetHashCode()
+	{
+		int num = 13;
+		num = (num * 397) ^ payload_id;
+		if (message_bytes != null)
+		{
+			num = (num * 397) ^ message_bytes.GetHashCode();
+		}
+		if (_cachedPayload != null)
+		{
+			num = (num * 397) ^ _cachedPayload.GetHashCode();
+		}
+		return num;
+	}
+	private void PayloadFromBytes()
+	{
+		if (_cachedPayload == null && message_bytes != null && payload_id != -1)
+		{
+			Type type = Serializer.Map(payload_id);
+			if ((object)type != null)
+			{
+				MemoryStream source = new MemoryStream(message_bytes, writable: false);
+				_cachedPayload = Serializer.DeserializeObject(source, type);
+			}
+		}
+	}
+	[ProtoBeforeSerialization]
+	private void BytesFromPayload()
+	{
+		if (_cachedPayload != null)
+		{
+			payload_id = Serializer.Map(_cachedPayload.GetType());
+			if (payload_id == -1)
+			{
+				throw new InvalidOperationException(string.Format("Type {0} must be registered as a field member of type {1}", new object[2]
+				{
+					_cachedPayload.GetType(),
+					Serializer.PayloadTypesType
+				}));
+			}
+			MemoryStream memoryStream = new MemoryStream();
+			Serializer.SerializeObject(memoryStream, _cachedPayload);
+			message_bytes = memoryStream.ToArray();
+		}
+	}
+	public PayloadStore()
+	{
+	}
+	private PayloadStore(object obj)
+	{
+		_cachedPayload = obj;
+	}
+	public override string ToString()
+	{
+		PayloadFromBytes();
+		return string.Format("{0};{1}b", new object[2]
+		{
+			_cachedPayload.GetType().Name,
+			Length
+		});
+	}
+	internal static PayloadStore FromPayload(object obj)
+	{
+		if (obj == null)
+		{
+			return null;
+		}
+		return new PayloadStore(obj);
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/PayloadTypes.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public abstract class PayloadTypes
+{
+	[ProtoMember(1)]
+	private int system_int32;
+	[ProtoMember(11)]
+	private string system_string;
+	[ProtoMember(21)]
+	private List<string> string_list;
+	[ProtoMember(53)]
+	private SheetItemData sheet_item_data;
+	[ProtoMember(54)]
+	private SheetsData sheets_data;
+	[ProtoMember(60)]
+	private SlideNumber jump_to_slide_payload;
+	[ProtoMember(61)]
+	private SlideshowPayload slideshow_payload;
+	[ProtoMember(62)]
+	private DocumentPayload document_payload;
+	[ProtoMember(63)]
+	private DocumentListPayload document_list_payload;
+	[ProtoMember(64)]
+	private LaserPointerPayload laser_pointer_payload;
+	[ProtoMember(65)]
+	private GoToPagePayload go_to_page_payload;
+	[ProtoMember(66)]
+	private GoToHeadingPayload go_to_heading_payload;
+	[ProtoMember(67)]
+	private HeadingPayload heading_payload;
+	[ProtoMember(68)]
+	private ZoomPayload zoom_payload;
+	[ProtoMember(69)]
+	private HeadingListPayload heading_list_payload;
+	[ProtoMember(70)]
+	private SlidePayload slide_payload;
+	[ProtoMember(71)]
+	private ViewModePayload change_viewmode_payload;
+	[ProtoMember(72)]
+	private DocumentViewPayload document_view_payload;
+	[ProtoMember(73)]
+	private PageViewPayload page_view_payload;
+	[ProtoMember(74)]
+	private CapturePayload capture_payload;
+	[ProtoMember(75)]
+	private VersionInfo protocol_version;
+	[ProtoMember(76)]
+	private DisconnectReason disconnect_reason;
+	[ProtoMember(77)]
+	private DocumentRegistrationResponse document_registration_response;
+	[ProtoMember(78)]
+	private ExcelControlList excel_control_list;
+	[ProtoMember(79)]
+	private ExcelControl excel_control;
+	[ProtoMember(80)]
+	private ExcelControlItem excel_control_item;
+	[ProtoMember(81)]
+	private CommentList comment_list;
+	[ProtoMember(82)]
+	private Comment comment;
+	[ProtoMember(83)]
+	private ExcelControlSort excel_control_sort;
+	[ProtoMember(84)]
+	private NamedObjects named_objects;
+	[ProtoMember(85)]
+	private NamedObject named_object;
+	[ProtoMember(86)]
+	private SlideshowRequest slideshow_request;
+	[ProtoMember(87)]
+	private ProcessId process_id;
+	[ProtoMember(88)]
+	private MediaObject media_object;
+	[ProtoMember(89)]
+	private MediaAction media_action;
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/ProcessId.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class ProcessId
+{
+	[ProtoMember(1)]
+	public int pid;
+	public ProcessId()
+	{
+	}
+	public ProcessId(int pid)
+	{
+		this.pid = pid;
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/Protocol.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public static class Protocol
+{
+	private class VersionAndFeaturesMetadata : IVersionAndFeaturesMetadata, IChannelMetadata
+	{
+		public int LocalVersionToRemoteVersionComparison { get; private set; }
+		public bool RemoteEndpointHasRequiredSupport { get; private set; }
+		public VersionAndFeaturesMetadata(string verLocalProtocol, string verRemoteProtocol, string verMinSupported)
+		{
+			LocalVersionToRemoteVersionComparison = VersionCheck.Compare(verLocalProtocol, verRemoteProtocol);
+			RemoteEndpointHasRequiredSupport = VersionCheck.IsRemoteVersionCompatible(verRemoteProtocol, verMinSupported, verLocalProtocol);
+		}
+	}
+	public static string ProtocolVersion { get; private set; }
+	public static string BuildTag { get; private set; }
+	public static string MinimumSupportedServerVersion { get; private set; }
+	public static string MinimumSupportedClientVersion { get; private set; }
+	static Protocol()
+	{
+		Assembly assembly = typeof(Protocol).GetTypeInfo().Assembly;
+		ProtocolVersion = assembly.GetProtocolVersion();
+		BuildTag = assembly.GetBuildTag();
+		MinimumSupportedServerVersion = assembly.GetMinimumServerVersionSupported();
+		MinimumSupportedClientVersion = assembly.GetMinimumClientVersionSupported();
+	}
+	public static CancellationToken TimeoutSecondsToken(int timeoutSeconds)
+	{
+		return new CancellationTokenSource(TimeSpan.FromSeconds((double)timeoutSeconds)).Token;
+	}
+	public static async Task<Command> WaitForResponse(ICommandTransceiver trans, Command cmdOutgoing, string rcvAction, CancellationToken token)
+	{
+		EventWaitHandle whCommandReceived = new EventWaitHandle(initialState: false, EventResetMode.AutoReset);
+		Command cmd = null;
+		EventHandler<CommandReceivedEventArgs> checkResponse = (object sender, CommandReceivedEventArgs e) =>
+		{
+			if (e.command.action == rcvAction || e.command.action == "Disconnect")
+			{
+				cmd = e.command;
+				whCommandReceived.Set();
+			}
+		};
+		trans.CommandReceived += checkResponse;
+		await Task.Run(() =>
+		{
+			if (cmdOutgoing == null || trans.Send(cmdOutgoing))
+			{
+				WaitHandle.WaitAny(new WaitHandle[2] { token.WaitHandle, whCommandReceived });
+			}
+		}, token);
+		trans.CommandReceived -= checkResponse;
+		return cmd;
+	}
+	public static async Task ListenForResponse(ICommandTransceiver trans, string rcvAction, CancellationToken token, Action<Command> handler)
+	{
+		Command cmd = await WaitForResponse(trans, null, rcvAction, token);
+		if (cmd != null)
+		{
+			handler(cmd);
+		}
+	}
+	public static async Task<IVersionAndFeaturesMetadata> AnnounceClient(ICommandTransceiver trans, CancellationToken token)
+	{
+		Command cmd = new Command
+		{
+			target_uri = "com.microsoft.office.glass.service",
+			action = "Helo",
+			payload = new VersionInfo(ProtocolVersion, BuildTag)
+		};
+		cmd = await WaitForResponse(trans, cmd, "Helo", token);
+		if (cmd == null || cmd.action == "Disconnect")
+		{
+			DisconnectCode code = ((cmd != null) ? ((cmd.payload as DisconnectReason) ?? new DisconnectReason()).code : DisconnectCode.TimedOutOrCancelled);
+			throw new ProtocolException(code);
+		}
+		if (!(cmd.payload is VersionInfo verInfoRemote))
+		{
+			throw new ProtocolException(DisconnectCode.ProtocolViolation);
+		}
+		return new VersionAndFeaturesMetadata(ProtocolVersion, verInfoRemote.protocolVersion, MinimumSupportedServerVersion);
+	}
+	public static async Task<bool> AnnounceAddIn(ICommandTransceiver trans, string source_uri, CancellationToken token)
+	{
+		Command cmd = new Command
+		{
+			source_uri = source_uri,
+			target_uri = "com.microsoft.office.glass.service",
+			action = "Helo",
+			payload = new VersionInfo(ProtocolVersion, BuildTag)
+		};
+		cmd = await WaitForResponse(trans, cmd, "Helo", token);
+		if (cmd == null || cmd.action == "Disconnect")
+		{
+			DisconnectCode code = ((cmd != null) ? ((cmd.payload as DisconnectReason) ?? new DisconnectReason()).code : DisconnectCode.TimedOutOrCancelled);
+			throw new ProtocolException(code);
+		}
+		if (token.IsCancellationRequested)
+		{
+			return false;
+		}
+		cmd = new Command
+		{
+			source_uri = source_uri,
+			target_uri = "com.microsoft.office.glass.service",
+			action = "Register",
+			payload = source_uri
+		};
+		return await WaitForResponse(trans, cmd, "Confirmed", token) != null;
+	}
+	public static Task MonitorChannelAsync(IProtocolUser pu, CancellationToken token)
+	{
+		Action action = () =>
+		{
+			while (true)
+			{
+				token.ThrowIfCancellationRequested();
+				try
+				{
+					Task<Command> task2 = pu.NextCommandAsync(token);
+					task2.Wait(token);
+					Command result = task2.Result;
+					if (result.action != null)
+					{
+						if (result.action == "Disconnect")
+						{
+							pu.disconnectReason = result.payload as DisconnectReason;
+						}
+						pu.DispatchCommand(result);
+						if (result.action == "Disconnect")
+						{
+							break;
+						}
+					}
+				}
+				catch (Exception ex)
+				{
+					IExceptionMapper mapper = pu.GetService<IExceptionMapper>();
+					Func<Exception, bool> func = (Exception e) =>
+					{
+						if (e.IsEquivalentTo(typeof(OperationCanceledException), mapper))
+						{
+							token.ThrowIfCancellationRequested();
+						}
+						else if (!e.IsEquivalentTo(typeof(IOException), mapper) && Debugger.IsAttached)
+						{
+							Debugger.Break();
+						}
+						return false;
+					};
+					if (ex is AggregateException)
+					{
+						((AggregateException)ex).Handle(func);
+					}
+					else if (!func(ex))
+					{
+						throw;
+					}
+				}
+			}
+		};
+		Task task = new Task(action, token, TaskCreationOptions.LongRunning);
+		task.ContinueWith((Task t) =>
+		{
+			pu.ProtocolDisconnect(t.Exception);
+		}, TaskContinuationOptions.NotOnCanceled);
+		task.Start();
+		return task;
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/ProtocolException.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public class ProtocolException : IOException
+{
+	public DisconnectCode DisconnectCode => (DisconnectCode)HResult;
+	public ProtocolException(DisconnectCode code)
+		: base(null, (int)code)
+	{
+	}
+	public static ProtocolException FromException(Exception e)
+	{
+		if ((object)((object)e).GetType() == typeof(AggregateException))
+		{
+			e = ((AggregateException)e).InnerException;
+		}
+		return e as ProtocolException;
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/Roles.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public class Roles
+{
+	public static readonly string Controller = "Role.Controller";
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/Serializer.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public static class Serializer
+{
+	public const int UNKNOWN_ID = -1;
+	private static Type sPayloadTypesType;
+	private static RuntimeTypeModel sTypeModel;
+	private static ValueMember[] sPayloadTypes;
+	public static Type PayloadTypesType
+	{
+		get
+		{
+			return sPayloadTypesType;
+		}
+		private set
+		{
+			if ((object)sPayloadTypesType != value)
+			{
+				sPayloadTypesType = value;
+				sTypeModel = TypeModel.Create();
+				sTypeModel.UseImplicitZeroDefaults = false;
+				sTypeModel.AutoAddProtoContractTypesOnly = true;
+				sPayloadTypes = sTypeModel[sPayloadTypesType].GetFields();
+			}
+		}
+	}
+	static Serializer()
+	{
+		PayloadTypesType = typeof(PayloadTypes);
+	}
+	internal static Type Map(int id)
+	{
+		ValueMember val = sPayloadTypes.SingleOrDefault((ValueMember m) => m.FieldNumber == id);
+		if (val == null)
+		{
+			return null;
+		}
+		return val.MemberType;
+	}
+	internal static int Map(Type type)
+	{
+		ValueMember val = sPayloadTypes.SingleOrDefault((ValueMember m) => m.MemberType.Equals(type));
+		if (val == null)
+		{
+			return -1;
+		}
+		return val.FieldNumber;
+	}
+	internal static void SerializeObject(Stream dest, object obj)
+	{
+		((TypeModel)sTypeModel).Serialize(dest, obj);
+	}
+	internal static object DeserializeObject(Stream source, Type type)
+	{
+		return ((TypeModel)sTypeModel).Deserialize(source, (object)null, type);
+	}
+	internal static async Task<byte[]> ReadBytesAsyncOrThrow(Stream source, int count, CancellationToken cancellationToken)
+	{
+		byte[] rgb = new byte[count];
+		int seek = 0;
+		cancellationToken.ThrowIfCancellationRequested();
+		int rb;
+		do
+		{
+			rb = await source.ReadAsync(rgb, seek, count - seek, cancellationToken);
+			seek += rb;
+		}
+		while (rb > 0 && seek < count);
+		if (seek < count)
+		{
+			cancellationToken.ThrowIfCancellationRequested();
+			throw new IOException(string.Format("Couldn't read requested bytes read:{0}b/seek:{1}b/reqcount:{2}b", new object[3] { rb, seek, count }));
+		}
+		return rgb;
+	}
+	public static string GetProto(Type type)
+	{
+		return ((TypeModel)sTypeModel).GetSchema(type);
+	}
+	public static void SerializeCommand(Stream dest, Command cmd)
+	{
+		((TypeModel)sTypeModel).SerializeWithLengthPrefix(dest, (object)cmd, typeof(Command), (PrefixStyle)2, 0);
+	}
+	public static Command DeserializeCommand(Stream source)
+	{
+		return (Command)((TypeModel)sTypeModel).DeserializeWithLengthPrefix(source, (object)null, typeof(Command), (PrefixStyle)2, 0);
+	}
+	public static async Task<Command> DeserializeCommandAsync(Stream source, CancellationToken token)
+	{
+		byte[] rgb = await ReadBytesAsyncOrThrow(source, 4, token);
+		int count = rgb[0] | (rgb[1] << 8) | (rgb[2] << 16) | (rgb[3] << 24);
+		rgb = await ReadBytesAsyncOrThrow(source, count, token);
+		return (Command)((TypeModel)sTypeModel).Deserialize((Stream)new MemoryStream(rgb, 0, count, writable: false), (object)null, typeof(Command), count);
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/ServiceActions.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public static class ServiceActions
+{
+	public const string StartPrograms = "StartPrograms";
+	public const string ClosePrograms = "ClosePrograms";
+	public const string KillPrograms = "KillPrograms";
+	public const string Register = "Register";
+	public const string Confirmed = "Confirmed";
+	public const string GetDocument = "GetDocument";
+	public const string GetDocumentResponse = "GetDocumentResponse";
+	public const string GetAllOpenDocument = "GetAllOpenDocument";
+	public const string GetAllOpenDocumentResponse = "GetAllOpenDocumentResponse";
+	public const string GetMruDocument = "GetMruDocument";
+	public const string GetMruDocumentResponse = "GetMruDocumentResponse";
+	public const string OpenDocumentFromMru = "OpenDocumentFromMru";
+	public const string OpenDocument = "OpenDocument";
+	public const string DocumentRegister = "DocumentRegister";
+	public const string DocumentUpdate = "DocumentUpdate";
+	public const string DocumentClosed = "DocumentClosed";
+	public const string NavigateUp = "NavigateUp";
+	public const string NavigateDown = "NavigateDown";
+	public const string NavigateFastUp = "NavigateFastUp";
+	public const string NavigateFastDown = "NavigateFastDown";
+	public const string NavigateLeft = "NavigateLeft";
+	public const string NavigateRight = "NavigateRight";
+	public const string NavigateFastLeft = "NavigateFastLeft";
+	public const string NavigateFastRight = "NavigateFastRight";
+	public const string Zoom = "Zoom";
+	public const string Helo = "Helo";
+	public const string Disconnect = "Disconnect";
+	public const string AddRoleRequest = "AddRoleRequest";
+	public const string DocumentRegisterResponse = "DocumentRegisterResponse";
+	public const string LaserPointer = "ServiceLaserPointer";
+	public const string ProcessId = "ProcessId";
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/ServiceProviderHelpers.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public static class ServiceProviderHelpers
+{
+	public static T GetService<T>(this IServiceProvider self) where T : class
+	{
+		return self.GetService(typeof(T)) as T;
+	}
+	public static T GetService<T>(this object self) where T : class
+	{
+		if (!(self is IServiceProvider))
+		{
+			return null;
+		}
+		return ((IServiceProvider)self).GetService<T>();
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/SheetItemData.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class SheetItemData
+{
+	[ProtoMember(1)]
+	public string name;
+	[ProtoMember(2)]
+	public string id;
+	public SheetItemData()
+	{
+	}
+	public SheetItemData(string n)
+	{
+		name = n;
+	}
+	public SheetItemData(string id, string n)
+	{
+		this.id = id;
+		name = n;
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/SheetsData.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class SheetsData
+{
+	[ProtoMember(1)]
+	public List<SheetItemData> sheets;
+	[ProtoMember(2)]
+	public string activeSheetId;
+	public SheetsData()
+	{
+		sheets = new List<SheetItemData>();
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/SlideNumber.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class SlideNumber
+{
+	[ProtoMember(1)]
+	public int slideNumber;
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/SlidePayload.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class SlidePayload
+{
+	[ProtoMember(1)]
+	public string displayTitle;
+	[ProtoMember(2)]
+	public string displayNotes;
+	[ProtoMember(3)]
+	public byte[] thumbnail;
+	[ProtoMember(4)]
+	public int slideNumber;
+	[ProtoMember(5)]
+	public int slideCount;
+	[ProtoMember(6)]
+	public int showDuration;
+	[ProtoMember(7)]
+	public int slideId;
+	[ProtoMember(8)]
+	public int slideTiming;
+	[ProtoMember(9)]
+	public string sectionName;
+	[ProtoMember(10)]
+	public bool isHidden;
+	[ProtoMember(11)]
+	public int cacheSequenceNumber;
+	[ProtoMember(12)]
+	public List<MediaObject> media;
+	[ProtoMember(13)]
+	public int mediaCount = -1;
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/SlideshowPayload.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class SlideshowPayload
+{
+	[ProtoMember(1)]
+	public string title;
+	[ProtoMember(2)]
+	public List<SlidePayload> slides;
+	[ProtoMember(3)]
+	public int slideCount;
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/SlideshowRequest.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class SlideshowRequest
+{
+	[ProtoMember(1)]
+	public int thumbHeight;
+	[ProtoMember(2)]
+	public int cacheSequenceNumber;
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/StringExtention.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public static class StringExtention
+{
+	public enum EllipsizeStrategy
+	{
+		Beginning,
+		Middle,
+		End
+	}
+	private const string ellipses = "...";
+	public static List<string> Wrap(this string text, int maxLength)
+	{
+		if (text.Length == 0)
+		{
+			return new List<string>();
+		}
+		string[] array = text.Split(new char[1] { ' ' });
+		List<string> list = new List<string>();
+		string text2 = "";
+		string[] array2 = array;
+		foreach (string text3 in array2)
+		{
+			if (text2.Length > maxLength || text2.Length + text3.Length > maxLength)
+			{
+				list.Add(text2);
+				text2 = "";
+			}
+			text2 = ((text2.Length <= 0) ? (text2 + text3) : (text2 + " " + text3));
+		}
+		if (text2.Length > 0)
+		{
+			list.Add(text2);
+		}
+		return list;
+	}
+	public static string Ellipsize(this string text, int maxLength, EllipsizeStrategy strategy)
+	{
+		if (text == null || maxLength == 0 || text.Length <= maxLength)
+		{
+			return text;
+		}
+		if (maxLength <= "...".Length)
+		{
+			return "...".Remove(maxLength);
+		}
+		maxLength -= "...".Length;
+		string text2 = "";
+		string text3 = "";
+		switch (strategy)
+		{
+		case EllipsizeStrategy.Beginning:
+			text2 = text.Remove(maxLength);
+			break;
+		case EllipsizeStrategy.End:
+			text3 = text.Substring(text.Length - maxLength);
+			break;
+		case EllipsizeStrategy.Middle:
+		{
+			int num = (int)((double)(maxLength / 2) + 0.5);
+			text2 = text.Remove(num);
+			text3 = text.Substring(text.Length - (maxLength - num));
+			break;
+		}
+		}
+		return text2 + "..." + text3;
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/Targets.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public static class Targets
+{
+	public const string InternetExplorerId = "com.microsoft.office.glass.ie";
+	public const string PhoneId = "com.microsoft.office.glass.phone";
+	public const string ServiceId = "com.microsoft.office.glass.service";
+	public const string ExcelId = "com.microsoft.office.glass.excel";
+	public const string PowerPointId = "com.microsoft.office.glass.powerpoint";
+	public const string WordId = "com.microsoft.office.glass.word";
+	public static Dictionary<string, string> WellKnownIds = new Dictionary<string, string>
+	{
+		{ "com.microsoft.office.glass.phone", "Phone" },
+		{ "com.microsoft.office.glass.service", "Service" },
+		{ "com.microsoft.office.glass.excel", "Excel" },
+		{ "com.microsoft.office.glass.powerpoint", "PowerPoint" },
+		{ "com.microsoft.office.glass.word", "Word" }
+	};
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/VersionCheck.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+public static class VersionCheck
+{
+	private static readonly char[] digits = new char[10] { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9' };
+	public static bool IsRemoteVersionCompatible(string remoteVersionStr, string minimumSupportedStr, string buildTag = null)
+	{
+		if (string.IsNullOrEmpty(minimumSupportedStr))
+		{
+			return object.Equals(remoteVersionStr, buildTag);
+		}
+		return IsAtLeastVersion(remoteVersionStr, minimumSupportedStr);
+	}
+	public static bool HasFeatureParity(string remoteVersionStr, string latestVersionStr)
+	{
+		return IsAtLeastVersion(remoteVersionStr, latestVersionStr);
+	}
+	private static int[] GetVersionPartsFromString(string versionString)
+	{
+		string text = versionString.Substring(versionString.IndexOfAny(digits));
+		string[] array = text.Split(new char[2] { '.', ' ' });
+		int[] array2 = new int[array.Length];
+		for (int i = 0; i < array.Length; i++)
+		{
+			if (!int.TryParse(array[i], out var result))
+			{
+				result = (array2[i] = 0);
+			}
+			array2[i] = result;
+		}
+		return array2;
+	}
+	public static bool IsAtLeastVersion(string versionToCheck, string versionMinimum)
+	{
+		return Compare(versionToCheck, versionMinimum) >= 0;
+	}
+	public static int Compare(string versionA, string versionB)
+	{
+		if (string.IsNullOrEmpty(versionA))
+		{
+			return -1;
+		}
+		if (string.IsNullOrEmpty(versionB))
+		{
+			return 1;
+		}
+		int[] versionPartsFromString = GetVersionPartsFromString(versionA);
+		int[] versionPartsFromString2 = GetVersionPartsFromString(versionB);
+		for (int i = 0; i < versionPartsFromString2.Length; i++)
+		{
+			if ((versionPartsFromString.Length < i && versionPartsFromString2[i] > 0) || versionPartsFromString2[i] > versionPartsFromString[i])
+			{
+				return -1;
+			}
+			if (versionPartsFromString2[i] < versionPartsFromString[i])
+			{
+				return 1;
+			}
+		}
+		return 0;
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/VersionInfo.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class VersionInfo
+{
+	[ProtoMember(1)]
+	public string protocolVersion;
+	[ProtoMember(2)]
+	public string buildTag;
+	public VersionInfo()
+	{
+	}
+	public VersionInfo(string protocolVersion, string buildTag)
+	{
+		this.protocolVersion = protocolVersion;
+		this.buildTag = buildTag;
+	}
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/ViewModePayload.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class ViewModePayload
+{
+	[ProtoMember(1)]
+	public WordViewMode viewMode;
+}
+
+===== OfficeRemote_Messaging/Microsoft.Office.Glass.Messaging/ZoomPayload.cs =====
+namespace Microsoft.Office.Glass.Messaging;
+[ProtoContract]
+public class ZoomPayload
+{
+	[ProtoMember(1)]
+	public int zoomLevel;
+	[ProtoMember(2)]
+	public int zoomDirection;
+}
+
+===== OfficeRemote/Microsoft.Office.Glass.Platform/BluetoothChannelConnector.cs =====
+namespace Microsoft.Office.Glass.Platform;
+internal class BluetoothChannelConnector : SocketChannelConnectorBase, IBluetoothChannelConnector, IChannelConnector
+{
+	private IClientAnalytics clientAnalytics;
+	public BluetoothChannelConnector()
+	{
+		clientAnalytics = Mvx.Resolve<IClientAnalytics>();
+	}
+	protected override async Task<IStreamSocket> GetConnectedTo(string targetHost, CancellationToken token)
+	{
+		if ((int)BluetoothAdapter.DefaultAdapter.State != 12)
+		{
+			throw new ChannelException((ChannelErrorCode)(-7));
+		}
+		FindPairedDeviceResult foundDevice = FindPairedDevice(targetHost);
+		if (foundDevice == null)
+		{
+			throw new ChannelException((ChannelErrorCode)(-2));
+		}
+		if ((int)foundDevice.error != 0)
+		{
+			throw new ChannelException(foundDevice.error);
+		}
+		BluetoothDevice device = foundDevice.device;
+		Guid bluetoothServiceClassId = Configuration.BluetoothServiceClassId;
+		BluetoothSocket socket = device.CreateRfcommSocketToServiceRecord(UUID.FromString(bluetoothServiceClassId.ToString("D")));
+		token.Register(() =>
+		{
+			if (socket != null)
+			{
+				clientAnalytics.LogEvent(AnalyticsNames.EventCancelConnection, (IDictionary<string, object>)new Dictionary<string, object> { 
+				{
+					AnalyticsNames.PropertyConnectionStateWhenCancelRequested,
+					AnalyticsNames.PropertyConnectionStateSocketConnect
+				} });
+				socket.Close();
+				socket = null;
+			}
+		});
+		if (socket == null)
+		{
+			throw new ChannelException((ChannelErrorCode)(-2));
+		}
+		await socket.ConnectAsync().ConfigureAwait(continueOnCapturedContext: false);
+		if (!socket.IsConnected)
+		{
+			throw new ChannelException((ChannelErrorCode)(-2));
+		}
+		return (IStreamSocket)(object)new BluetoothStreamSocketWrapper(socket);
+	}
+	private static FindPairedDeviceResult FindPairedDevice(string hostName)
+	{
+		FindPairedDeviceResult findPairedDeviceResult = new FindPairedDeviceResult();
+		findPairedDeviceResult.error = (ChannelErrorCode)(-2);
+		findPairedDeviceResult.device = null;
+		FindPairedDeviceResult findPairedDeviceResult2 = findPairedDeviceResult;
+		try
+		{
+			BluetoothAdapter defaultAdapter = BluetoothAdapter.DefaultAdapter;
+			ICollection<BluetoothDevice> bondedDevices = defaultAdapter.BondedDevices;
+			if (bondedDevices.Count > 0)
+			{
+				findPairedDeviceResult2.device = bondedDevices.First((BluetoothDevice device) => device.Name == hostName);
+				if (findPairedDeviceResult2.device != null)
+				{
+					findPairedDeviceResult2.error = (ChannelErrorCode)0;
+				}
+			}
+			else
+			{
+				findPairedDeviceResult2.error = (ChannelErrorCode)(-1);
+			}
+		}
+		catch (Exception)
+		{
+		}
+		return findPairedDeviceResult2;
+	}
+}
+
+===== OfficeRemote/Microsoft.Office.Glass.Platform/BluetoothStreamSocketWrapper.cs =====
+namespace Microsoft.Office.Glass.Platform;
+public class BluetoothStreamSocketWrapper : IStreamSocket, IDisposable
+{
+	private BluetoothSocket _btSock;
+	public BluetoothStreamSocketWrapper(BluetoothSocket btSock)
+	{
+		_btSock = btSock;
+	}
+	public Stream GetInputStream()
+	{
+		return _btSock.InputStream;
+	}
+	public Stream GetOutputStream()
+	{
+		return _btSock.OutputStream;
+	}
+	public void Dispose()
+	{
+		if (_btSock != null)
+		{
+			_btSock.Close();
+			_btSock = null;
+		}
+		GC.SuppressFinalize(this);
+	}
+}
+
+===== OfficeRemote/Microsoft.Office.Glass.Platform/Heartbeat.cs =====
+namespace Microsoft.Office.Glass.Platform;
+public class Heartbeat : IHeartbeat
+{
+	private const int HEARTBEAT_INTERVAL = 1000;
+	private static ILogger Log = LogManager.GetCurrentClassLogger();
+	private object heartBeatLock = new object();
+	private Task _heartBeatTask;
+	private CancellationTokenSource _heartBeatCTS;
+	public void Start(ICommandTransceiver trans)
+	{
+		lock (heartBeatLock)
+		{
+			Log.Assert(_heartBeatCTS == null, "_heartBeatCTS is not null during Heartbeat.Start()");
+			_heartBeatCTS = new CancellationTokenSource();
+			CancellationToken token = _heartBeatCTS.Token;
+			Action action = async () =>
+			{
+				Command cmd = new Command();
+				while (!token.IsCancellationRequested)
+				{
+					try
+					{
+						trans.Send(cmd);
+						Log.Trace("Sent a heartbeat");
+						await Task.Delay(1000);
+					}
+					catch (Exception ex)
+					{
+						Log.Trace("Heartbeat caught exception {0}", new object[1] { ex.ToString() });
+						break;
+					}
+				}
+				Log.Trace("Heartbeat stopped");
+			};
+			_heartBeatTask = new Task(action, token, TaskCreationOptions.LongRunning);
+			_heartBeatTask.Start();
+		}
+	}
+	public void Stop()
+	{
+		lock (heartBeatLock)
+		{
+			Log.Trace("Requesting Heartbeat stop");
+			Log.Assert(_heartBeatCTS != null, "_heartBeatCTS != null");
+			try
+			{
+				_heartBeatCTS.Cancel();
+				_heartBeatTask = null;
+				_heartBeatCTS.Dispose();
+				_heartBeatCTS = null;
+			}
+			catch (Exception ex)
+			{
+				Log.Trace("Exception caught while requesting Heartbeat stop {0}", new object[1] { ex.ToString() });
+			}
+		}
+	}
+}
+
+===== OfficeRemote/Microsoft.Office.Glass.Android.App.Controls/LaserPointerBaseBinding.cs =====
+namespace Microsoft.Office.Glass.Android.App.Controls;
+public class LaserPointerBaseBinding : MvxAndroidTargetBinding
+{
+	protected readonly ImageView _imageView;
+	protected MvxCommand<Point> _command;
+	public override Type TargetType => typeof(MvxCommand<Point>);
+	public LaserPointerBaseBinding(ImageView imageView)
+		: base((object)imageView)
+	{
+		_imageView = imageView;
+		((View)_imageView).Touch += ViewOnTouch;
+	}
+	protected virtual void ViewOnTouch(object sender, TouchEventArgs e)
+	{
+	}
+	protected override void SetValueImpl(object target, object value)
+	{
+		_command = (MvxCommand<Point>)value;
+	}
+}
+
+===== OfficeRemote/Microsoft.Office.Glass.Android.App.Controls/LaserPointerContinueBinding.cs =====
+namespace Microsoft.Office.Glass.Android.App.Controls;
+public class LaserPointerContinueBinding : LaserPointerBaseBinding
+{
+	public LaserPointerContinueBinding(ImageView imageView)
+		: base(imageView)
+	{
+	}
+	protected override void ViewOnTouch(object sender, TouchEventArgs e)
+	{
+		if (_command != null && (int)e.Event.Action == 2)
+		{
+			Point val = new Point((double)(e.Event.GetX() / (float)((View)_imageView).Width), (double)(e.Event.GetY() / (float)((View)_imageView).Height));
+			_command.Execute((object)val);
+		}
+	}
+}
+
+===== OfficeRemote/Microsoft.Office.Glass.Android.App.Controls/LaserPointerEndBinding.cs =====
+namespace Microsoft.Office.Glass.Android.App.Controls;
+public class LaserPointerEndBinding : LaserPointerBaseBinding
+{
+	public LaserPointerEndBinding(ImageView imageView)
+		: base(imageView)
+	{
+	}
+	protected override void ViewOnTouch(object sender, TouchEventArgs e)
+	{
+		if (_command != null && (int)e.Event.Action == 1)
+		{
+			Point val = new Point((double)(e.Event.GetX() / (float)((View)_imageView).Width), (double)(e.Event.GetY() / (float)((View)_imageView).Height));
+			_command.Execute((object)val);
+		}
+	}
+}
+
+===== OfficeRemote/Microsoft.Office.Glass.Android.App.Controls/LaserPointerLayout.cs =====
+namespace Microsoft.Office.Glass.Android.App.Controls;
+public class LaserPointerLayout : RelativeLayout
+{
+	private static ILogger Log = LogManager.GetCurrentClassLogger();
+	private View laserPoint;
+	private View laserCanvas;
+	private TimedAnalyticsEvent portraitLaserPointerTimedEvent;
+	public LaserPointerLayout(Context context)
+		: base(context)
+	{
+	}
+	public LaserPointerLayout(Context context, IAttributeSet attrs)
+		: base(context, attrs)
+	{
+	}
+	public LaserPointerLayout(Context context, IAttributeSet attrs, int defStyle)
+		: base(context, attrs, defStyle)
+	{
+	}
+	protected override void OnLayout(bool changed, int l, int t, int r, int b)
+	{
+		((RelativeLayout)this).OnLayout(changed, l, t, r, b);
+		if (laserPoint == null)
+		{
+			laserPoint = ((View)this).FindViewById(2131165241);
+		}
+		if (laserCanvas == null)
+		{
+			laserCanvas = ((View)this).FindViewById(2131165240);
+			Log.Assert(laserCanvas != null, "laserCanvas != null");
+			laserCanvas.Touch += onTouch;
+		}
+	}
+	private void onTouch(object sender, TouchEventArgs e)
+	{
+		if ((int)e.Event.Action == 0)
+		{
+			laserPoint.Visibility = (ViewStates)0;
+			ShowLaserPoint(e.Event.GetX(), e.Event.GetY());
+			portraitLaserPointerTimedEvent = ClientAnalyticsSession.Default.StartTimedEvent(AnalyticsNames.TimedPPTPortraitLaser);
+		}
+		else if ((int)e.Event.Action == 2)
+		{
+			ShowLaserPoint(e.Event.GetX(), e.Event.GetY());
+		}
+		else if ((int)e.Event.Action == 1)
+		{
+			laserPoint.Visibility = (ViewStates)8;
+			portraitLaserPointerTimedEvent.End();
+		}
+	}
+	private void ShowLaserPoint(float x, float y)
+	{
+		int num = laserCanvas.Left - laserPoint.Width / 2;
+		int num2 = laserCanvas.Top - laserPoint.Height / 2;
+		x = Math.Max(0f, x);
+		x = Math.Min(laserCanvas.Width, x);
+		y = Math.Max(0f, y);
+		y = Math.Min(laserCanvas.Height, y);
+		laserPoint.SetX((float)num + x);
+		laserPoint.SetY((float)num2 + y);
+	}
+}
+
+===== OfficeRemote/Microsoft.Office.Glass.Android.App.Controls/LaserPointerStartBinding.cs =====
+namespace Microsoft.Office.Glass.Android.App.Controls;
+public class LaserPointerStartBinding : LaserPointerBaseBinding
+{
+	public LaserPointerStartBinding(ImageView imageView)
+		: base(imageView)
+	{
+	}
+	protected override void ViewOnTouch(object sender, TouchEventArgs e)
+	{
+		if (_command != null && (int)e.Event.Action == 0)
+		{
+			Point val = new Point((double)(e.Event.GetX() / (float)((View)_imageView).Width), (double)(e.Event.GetY() / (float)((View)_imageView).Height));
+			_command.Execute((object)val);
+		}
+	}
+}
+
+===== OfficeRemote_Platform/Microsoft.Office.Glass.Platform/SocketChannel.cs =====
+namespace Microsoft.Office.Glass.Platform;
+public class SocketChannel : IChannel, ICommandTransceiver, IProtocolUser, IServiceProvider
+{
+	private static ILogger Log = LogManager.GetCurrentClassLogger();
+	private object _connLock = new object();
+	private IStreamSocket _sock;
+	private Task _listenerTask;
+	private CancellationTokenSource _cts;
+	internal DisconnectReason disconnectReason = new DisconnectReason();
+	public bool IsConnected { get; protected set; }
+	public IChannelMetadata Metadata { get; private set; }
+	DisconnectReason IProtocolUser.disconnectReason
+	{
+		get
+		{
+			return disconnectReason;
+		}
+		set
+		{
+			disconnectReason = value;
+		}
+	}
+	public event EventHandler<ChannelClosedEventArgs> Closed;
+	public event EventHandler<CommandReceivedEventArgs> CommandReceived;
+	public static async Task<IChannel> CreateOnSocket(IStreamSocket streamSocket, CancellationToken token)
+	{
+		SocketChannel sc = new SocketChannel(streamSocket);
+		await sc.StartChannel(token);
+		return (IChannel)(object)sc;
+	}
+	private SocketChannel(IStreamSocket streamSocket)
+	{
+		_sock = streamSocket;
+		_cts = new CancellationTokenSource();
+		_listenerTask = Protocol.MonitorChannelAsync((IProtocolUser)(object)this, _cts.Token);
+	}
+	private async Task StartChannel(CancellationToken token)
+	{
+		int num = default;
+		_ = num;
+		_ = 0;
+		try
+		{
+			_ = num;
+			_ = 0;
+			try
+			{
+				IVersionAndFeaturesMetadata md = await Protocol.AnnounceClient((ICommandTransceiver)(object)this, token);
+				if (!md.RemoteEndpointHasRequiredSupport)
+				{
+					throw new ChannelException(ChannelErrorCode.RemoteHostVersionNotSupported);
+				}
+				Metadata = (IChannelMetadata)(object)md;
+			}
+			catch (ProtocolException ex)
+			{
+				ProtocolException ex2 = ex;
+				ChannelErrorCode code = (((int)ex2.DisconnectCode == 1) ? ChannelErrorCode.RemoteHostRejectedVersion : ChannelErrorCode.UnableToConnect);
+				throw new ChannelException(code);
+			}
+			IsConnected = true;
+		}
+		catch
+		{
+			Disconnect();
+			throw;
+		}
+	}
+	public bool Send(Command command)
+	{
+		Stream outputStream;
+		lock (_connLock)
+		{
+			if (_sock == null)
+			{
+				return false;
+			}
+			outputStream = _sock.GetOutputStream();
+		}
+		try
+		{
+			Serializer.SerializeCommand(outputStream, command);
+			outputStream.Flush();
+			return true;
+		}
+		catch (Exception)
+		{
+			return false;
+		}
+	}
+	public void Disconnect()
+	{
+		IStreamSocket streamSocket = null;
+		CancellationTokenSource cancellationTokenSource = null;
+		Task task = null;
+		lock (_connLock)
+		{
+			if (_sock == null)
+			{
+				return;
+			}
+			streamSocket = _sock;
+			_sock = null;
+			cancellationTokenSource = _cts;
+			_cts = null;
+			task = _listenerTask;
+			_listenerTask = null;
+		}
+		cancellationTokenSource.Cancel();
+		try
+		{
+			task.Wait();
+		}
+		catch
+		{
+		}
+		cancellationTokenSource.Dispose();
+		streamSocket.Dispose();
+		if (Closed != null)
+		{
+			Closed(this, new ChannelClosedEventArgs(disconnectReason));
+		}
+		IsConnected = false;
+		Metadata = null;
+	}
+	async Task<Command> IProtocolUser.NextCommandAsync(CancellationToken token)
+	{
+		return await Serializer.DeserializeCommandAsync(_sock.GetInputStream(), token);
+	}
+	void IProtocolUser.DispatchCommand(Command command)
+	{
+		if (CommandReceived == null)
+		{
+			return;
+		}
+		try
+		{
+			CommandReceived(this, new CommandReceivedEventArgs(command));
+		}
+		catch
+		{
+			if (Debugger.IsAttached)
+			{
+				Debugger.Break();
+			}
+		}
+	}
+	void IProtocolUser.ProtocolDisconnect(Exception e)
+	{
+		AggregateException ex = e as AggregateException;
+		if (ex != null)
+		{
+			ex = ex.Flatten();
+		}
+		Log.Debug("ProtocolDisconnect: {0}", ex ?? e);
+		Disconnect();
+	}
+	object IServiceProvider.GetService(Type serviceType)
+	{
+		object result = default;
+		Mvx.TryResolve(serviceType, ref result);
+		return result;
+	}
+}
+
+===== OfficeRemote_Platform/Microsoft.Office.Glass.Platform/ChannelManager.cs =====
+namespace Microsoft.Office.Glass.Platform;
+public static class ChannelManager
+{
+	public static async Task<IChannel> ConnectAsync(string connectionTarget, bool bluetoothMode, CancellationToken token)
+	{
+		return await Mvx.Resolve<IBluetoothChannelConnector>().Connect(connectionTarget, token).ConfigureAwait(continueOnCapturedContext: false);
+	}
+}
+
+===== OfficeRemote_Platform/Microsoft.Office.Glass.Platform/SocketChannelConnectorBase.cs =====
+namespace Microsoft.Office.Glass.Platform;
+public abstract class SocketChannelConnectorBase : IChannelConnector
+{
+	protected abstract Task<IStreamSocket> GetConnectedTo(string targetHost, CancellationToken token);
+	public async Task<IChannel> Connect(string targetUri, CancellationToken token)
+	{
+		IStreamSocket sock;
+		using (CancellationTokenSource sockConnectionCancellationToken = CancellationTokenSource.CreateLinkedTokenSource(new CancellationToken[1] { token }))
+		{
+			sock = await GetConnectedTo(targetUri, sockConnectionCancellationToken.Token).ConfigureAwait(continueOnCapturedContext: false);
+		}
+		if (token.IsCancellationRequested)
+		{
+			sock.Dispose();
+			sock = null;
+			token.ThrowIfCancellationRequested();
+		}
+		return await SocketChannel.CreateOnSocket(sock, token);
+	}
+}
+
+===== OfficeRemote_AppCore/Microsoft.Office.Glass.AppCore/ConnectionHandler.cs =====
+namespace Microsoft.Office.Glass.AppCore;
+internal class ConnectionHandler : IConnectionHandler, ICommandTransceiver
+{
+	private enum ConnectedState
+	{
+		ConnectionSucceeded,
+		ConnectionFailed,
+		ConnectionCancelled
+	}
+	private struct InternalConnectInfo
+	{
+		internal ChannelErrorCode errorCode;
+		internal IChannel channel;
+		internal string additionalErrorInfo;
+	}
+	private class DisconnectException : Exception
+	{
+		public DisconnectReason Reason;
+		public DisconnectException(DisconnectReason reason)
+		{
+			Reason = reason;
+		}
+	}
+	private static ILogger Log = LogManager.GetCurrentClassLogger();
+	private IChannel _channel;
+	private IApplicationContext _appContext;
+	private List<Command> pendingCommands;
+	private IClientAnalytics clientAnalytics;
+	private IHeartbeat heartbeat;
+	private volatile object _connectionToken;
+	private CancellationTokenSource _channelCreationCTS;
+	private object _connectionLock = new object();
+	public bool IsConnected { get; private set; }
+	public string ConnectedHost { get; private set; }
+	public string LastConnectionErrorMsg { get; private set; }
+	public bool IsBluetoothMode { get; private set; }
+	public bool IsServerUpdateAvailable
+	{
+		get
+		{
+			if (IsConnected && _channel != null)
+			{
+				return Metadata<IVersionAndFeaturesMetadata>.FromOrDefault<bool>(_channel, (Func<IVersionAndFeaturesMetadata, bool>)((IVersionAndFeaturesMetadata md) => md.LocalVersionToRemoteVersionComparison > 0), false);
+			}
+			return false;
+		}
+	}
+	public event EventHandler ConnectionEstablished;
+	public event EventHandler ConnectionFailed;
+	public event EventHandler<CommandReceivedEventArgs> CommandReceived;
+	internal ConnectionHandler(IApplicationContext appContext)
+	{
+		pendingCommands = new List<Command>();
+		_appContext = appContext;
+		clientAnalytics = Mvx.Resolve<IClientAnalytics>();
+		heartbeat = Mvx.Resolve<IHeartbeat>();
+	}
+	public bool Send(Command cmd)
+	{
+		IChannel channel = _channel;
+		if (channel != null && IsConnected)
+		{
+			Log.Debug("Sending command {0}", new object[1] { cmd.action });
+			return ((ICommandTransceiver)channel).Send(cmd);
+		}
+		Log.Debug("Queueing command {0} to send later because no connection is available", new object[1] { cmd.action });
+		pendingCommands.Add(cmd);
+		return false;
+	}
+	public async Task Connect()
+	{
+		ConnectedState connectedState = ConnectedState.ConnectionFailed;
+		object localToken = new object();
+		InternalConnectInfo result = default;
+		lock (_connectionLock)
+		{
+			LastConnectionErrorMsg = string.Empty;
+			if (_connectionToken != null || IsConnected)
+			{
+				LastConnectionErrorMsg = ConnectionErrorHelper.ConnectionFailErrorMessage((ChannelErrorCode)(-3), _appContext.ServerToConnectTo, _appContext.AppInBluetoothMode, string.Empty);
+				TriggerConnectionFailed();
+				return;
+			}
+			_connectionToken = localToken;
+			result.channel = (_channel = null);
+		}
+		result.errorCode = (ChannelErrorCode)(-2);
+		result.additionalErrorInfo = string.Empty;
+		try
+		{
+			result = await _connectInternal(_appContext.ServerToConnectTo, _appContext.AppInBluetoothMode);
+		}
+		catch
+		{
+		}
+		lock (_connectionLock)
+		{
+			if (object.Equals(_connectionToken, localToken))
+			{
+				_connectionToken = null;
+				if ((int)result.errorCode == 0)
+				{
+					connectedState = ConnectedState.ConnectionSucceeded;
+					_channel = result.channel;
+					((ICommandTransceiver)result.channel).CommandReceived += connection_CommandReceived;
+					result.channel.Closed += connection_ConnectionClosed;
+					AddControllerRole();
+					IsConnected = true;
+					ConnectedHost = _appContext.ServerToConnectTo;
+					SendPendingCommands();
+				}
+			}
+			else
+			{
+				connectedState = ConnectedState.ConnectionCancelled;
+			}
+			switch (connectedState)
+			{
+			case ConnectedState.ConnectionSucceeded:
+				heartbeat.Start((ICommandTransceiver)(object)this);
+				TriggerConnectionEstablished();
+				return;
+			case ConnectedState.ConnectionCancelled:
+				if (result.channel != null)
+				{
+					result.channel.Disconnect();
+				}
+				break;
+			default:
+				LastConnectionErrorMsg = ConnectionErrorHelper.ConnectionFailErrorMessage(result.errorCode, _appContext.ServerToConnectTo, _appContext.AppInBluetoothMode, result.additionalErrorInfo);
+				break;
+			}
+			clientAnalytics.LogEvent(AnalyticsNames.EventConnectionFail, (IDictionary<string, object>)new Dictionary<string, object> { 
+			{
+				AnalyticsNames.PropertyConnectionErrorCode,
+				result.errorCode
+			} });
+			TriggerConnectionFailed();
+		}
+	}
+	private async Task<InternalConnectInfo> _connectInternal(string server, bool bluetoothMode)
+	{
+		InternalConnectInfo connectionInfo = new InternalConnectInfo
+		{
+			errorCode = (ChannelErrorCode)(-2),
+			channel = null,
+			additionalErrorInfo = string.Empty
+		};
+		Log.Assert(!IsConnected, "!IsConnected");
+		if (bluetoothMode)
+		{
+			Log.Debug("Trying to connect via Bluetooth to {0}", new object[1] { server });
+		}
+		else
+		{
+			Log.Debug("Trying to connect via network to {0}", new object[1] { server });
+		}
+		_channelCreationCTS = new CancellationTokenSource();
+		try
+		{
+			connectionInfo.channel = await ChannelManager.ConnectAsync(server, bluetoothMode, _channelCreationCTS.Token);
+			Log.Assert(connectionInfo.channel != null, "connectionInfo.channel != null");
+		}
+		catch (ChannelException ex)
+		{
+			ChannelException ex2 = ex;
+			Log.Debug("Connection to " + server + " failed: {0}", new object[1] { ((Exception)(object)ex2).Message });
+			connectionInfo.errorCode = (ChannelErrorCode)((Exception)(object)ex2).HResult;
+			_channelCreationCTS.Dispose();
+			_channelCreationCTS = null;
+			return connectionInfo;
+		}
+		catch (AggregateException ex3)
+		{
+			StringBuilder stringBuilder = new StringBuilder();
+			foreach (Exception innerException in ex3.InnerExceptions)
+			{
+				stringBuilder.AppendLine(innerException.Message);
+			}
+			Log.Debug("Connection to " + server + " failed: {0}", new object[1] { stringBuilder.ToString() });
+			if (ex3.GetBaseException() is ChannelException)
+			{
+				connectionInfo.errorCode = (ChannelErrorCode)ex3.HResult;
+				return connectionInfo;
+			}
+			_channelCreationCTS.Dispose();
+			_channelCreationCTS = null;
+			return connectionInfo;
+		}
+		catch (Exception ex4)
+		{
+			Log.Debug("Connection to " + server + " failed: {0}", new object[1] { ex4.Message });
+			_channelCreationCTS.Dispose();
+			_channelCreationCTS = null;
+			return connectionInfo;
+		}
+		Log.Debug("Connected to {0}", new object[1] { server });
+		try
+		{
+			int num = default;
+			_ = num;
+			_ = 1;
+			try
+			{
+				await SendRegistration((ICommandTransceiver)(object)connectionInfo.channel, _channelCreationCTS.Token);
+			}
+			catch (DisconnectException ex5)
+			{
+				DisconnectCode code = ex5.Reason.code;
+				switch (code - 2)
+				{
+				case 1:
+					connectionInfo.errorCode = (ChannelErrorCode)(-8);
+					break;
+				case 0:
+					connectionInfo.errorCode = (ChannelErrorCode)(-9);
+					connectionInfo.additionalErrorInfo = ex5.Reason.param;
+					break;
+				default:
+					connectionInfo.errorCode = (ChannelErrorCode)(-2);
+					break;
+				}
+				if (connectionInfo.channel != null)
+				{
+					connectionInfo.channel.Disconnect();
+					connectionInfo.channel = null;
+				}
+				return connectionInfo;
+			}
+		}
+		finally
+		{
+			_channelCreationCTS.Dispose();
+			_channelCreationCTS = null;
+		}
+		connectionInfo.errorCode = (ChannelErrorCode)0;
+		return connectionInfo;
+	}
+	public void Cancel()
+	{
+		lock (_connectionLock)
+		{
+			if (_connectionToken != null)
+			{
+				_connectionToken = null;
+				if (_channelCreationCTS != null)
+				{
+					_channelCreationCTS.Cancel();
+					clientAnalytics.LogEvent(AnalyticsNames.EventCancelConnection, (IDictionary<string, object>)new Dictionary<string, object> { 
+					{
+						AnalyticsNames.PropertyConnectionStateWhenCancelRequested,
+						AnalyticsNames.PropertyConnectionStateCancelRequested
+					} });
+				}
+			}
+		}
+	}
+	private void AddControllerRole()
+	{
+		Command val = new Command();
+		val.target_uri = "com.microsoft.office.glass.service";
+		val.action = "AddRoleRequest";
+		val.payload = Roles.Controller;
+		Command cmd = val;
+		Send(cmd);
+	}
+	private async Task SendRegistration(ICommandTransceiver channel, CancellationToken token)
+	{
+		Command val = new Command();
+		val.target_uri = "com.microsoft.office.glass.service";
+		val.action = "Register";
+		Command cmd = val;
+		cmd = await Protocol.WaitForResponse(channel, cmd, "Confirmed", token);
+		if (cmd == null || cmd.action == "Disconnect")
+		{
+			object obj;
+			if (cmd == null)
+			{
+				obj = (object)new DisconnectReason();
+			}
+			else
+			{
+				object payload = cmd.payload;
+				obj = ((payload is DisconnectReason) ? payload : null) ?? ((object)new DisconnectReason());
+			}
+			DisconnectReason reason = (DisconnectReason)obj;
+			throw new DisconnectException(reason);
+		}
+	}
+	private void connection_CommandReceived(object sender, CommandReceivedEventArgs e)
+	{
+		TriggerCommandReceived(e);
+	}
+	private void connection_ConnectionClosed(object sender, ChannelClosedEventArgs e)
+	{
+		Log.Warn("Connection to {0} lost", new object[1] { ConnectedHost });
+		lock (_connectionLock)
+		{
+			heartbeat.Stop();
+			IsConnected = false;
+			LastConnectionErrorMsg = ConnectionErrorHelper.ConnectionFailErrorMessage(e.reason);
+			TriggerConnectionFailed();
+		}
+	}
+	public void Disconnect()
+	{
+		if (!IsConnected)
+		{
+			return;
+		}
+		Log.Debug("Disconnect from {0} requested", new object[1] { ConnectedHost });
+		Log.Assert(_channel != null, "_channel != null");
+		heartbeat.Stop();
+		if (_channel != null)
+		{
+			try
+			{
+				_channel.Closed -= connection_ConnectionClosed;
+				_channel.Disconnect();
+			}
+			catch
+			{
+			}
+		}
+		ClearConnectionState();
+	}
+	public void ClearConnectionState()
+	{
+		lock (_connectionLock)
+		{
+			string connectedHost = ConnectedHost;
+			if (_channel != null)
+			{
+				_channel.Closed -= connection_ConnectionClosed;
+			}
+			IsConnected = false;
+			ConnectedHost = string.Empty;
+			pendingCommands.Clear();
+			Log.Debug("Connection to {0} closed", new object[1] { connectedHost });
+			_channel = null;
+		}
+	}
+	private void SendPendingCommands()
+	{
+		int count = pendingCommands.Count;
+		for (int i = 0; i < count; i++)
+		{
+			Send(pendingCommands[0]);
+			pendingCommands.RemoveAt(0);
+		}
+	}
+	private void TriggerConnectionEstablished()
+	{
+		ConnectionEstablished?.Invoke(this, EventArgs.Empty);
+	}
+	private void TriggerConnectionFailed()
+	{
+		ConnectionFailed?.Invoke(this, EventArgs.Empty);
+	}
+	private void TriggerCommandReceived(CommandReceivedEventArgs e)
+	{
+		CommandReceived?.Invoke(this, e);
+	}
+}
+
+===== OfficeRemote_AppCore/Microsoft.Office.Glass.AppCore/PPTCommandDispatcher.cs =====
+namespace Microsoft.Office.Glass.AppCore;
+internal class PPTCommandDispatcher : PhoneCommandDispatcher
+{
+	private static ILogger Log = LogManager.GetCurrentClassLogger();
+	private IClientAnalytics clientAnalytics;
+	public PPTCommandDispatcher(ICommandTransceiver trans, PowerPointViewModel pptvm)
+		: base(trans, pptvm)
+	{
+		clientAnalytics = Mvx.Resolve<IClientAnalytics>();
+		((CommandDispatcher)this).RegisterHandler("GoToSlide", (ActionHandler)JumpToSlide_Received);
+		((CommandDispatcher)this).RegisterHandler("SlideshowContent", (ActionHandler)SlideshowContent_Received);
+		((CommandDispatcher)this).RegisterHandler("SlideContent", (ActionHandler)SlideContent_Received);
+		((CommandDispatcher)this).RegisterHandler("EndPresentation", (ActionHandler)EndPresentation_Received);
+	}
+	private void EndPresentation_Received(Command cmd)
+	{
+		PowerPointViewModel powerPointViewModel = (PowerPointViewModel)ViewModel;
+		if (powerPointViewModel != null && powerPointViewModel._document != null && powerPointViewModel._document.Id.Equals(cmd.source_uri))
+		{
+			powerPointViewModel.TriggerCurrentDocumentClosing();
+		}
+	}
+	private void SlideContent_Received(Command cmd)
+	{
+		object payload = cmd.payload;
+		SlidePayload payload2 = (SlidePayload)((payload is SlidePayload) ? payload : null);
+		PowerPointViewModel pptvm = (PowerPointViewModel)ViewModel;
+		if (pptvm == null || pptvm._document == null || !pptvm._document.Id.Equals(cmd.source_uri))
+		{
+			return;
+		}
+		Log.Debug("Got info about slide number {0}", new object[1] { payload2.slideNumber });
+		int slideIndex = payload2.slideId - 1;
+		if (slideIndex < 0)
+		{
+			return;
+		}
+		pptvm._document.EnsureSlideCount(payload2.slideNumber);
+		pptvm._document.SetCacheSequenceNumber(payload2.cacheSequenceNumber);
+		Slide s = pptvm._document.Slides[slideIndex];
+		s.Title = payload2.displayTitle ?? s.Title;
+		s.Thumbnail = payload2.thumbnail ?? s.Thumbnail;
+		s.SectionName = payload2.sectionName ?? s.SectionName;
+		if (payload2.displayTitle != null)
+		{
+			s.Number = payload2.slideNumber;
+			s.slideId = payload2.slideId;
+			s.Hidden = payload2.isHidden;
+		}
+		if (payload2.displayNotes != null)
+		{
+			if (string.IsNullOrWhiteSpace(payload2.displayNotes))
+			{
+				s.Notes = string.Empty;
+				clientAnalytics.LogEvent(AnalyticsNames.EventPPTGetSlide, (IDictionary<string, object>)new Dictionary<string, object> { 
+				{
+					AnalyticsNames.PropertyKeyPPTSlideHasNotes,
+					AnalyticsNames.PropertyPPTSlideNoNotes
+				} });
+			}
+			else
+			{
+				s.Notes = payload2.displayNotes;
+				clientAnalytics.LogEvent(AnalyticsNames.EventPPTGetSlide, (IDictionary<string, object>)new Dictionary<string, object> { 
+				{
+					AnalyticsNames.PropertyKeyPPTSlideHasNotes,
+					AnalyticsNames.PropertyPPTSlideHasNotes
+				} });
+			}
+		}
+		if (pptvm == null)
+		{
+			return;
+		}
+		pptvm.RunOnMainThread(() =>
+		{
+			pptvm.EnsureSlideCount(payload2.slideNumber);
+			SlideItem slideItem = pptvm.Slides[slideIndex];
+			slideItem.SetFromSlide(s);
+			if (pptvm.SlideId == s.slideId)
+			{
+				pptvm.CurrentSlide = slideItem;
+			}
+		});
+	}
+	private void SlideshowContent_Received(Command cmd)
+	{
+		object payload = cmd.payload;
+		SlideshowPayload payload2 = (SlideshowPayload)((payload is SlideshowPayload) ? payload : null);
+		PowerPointViewModel pptvm = (PowerPointViewModel)ViewModel;
+		if (pptvm != null)
+		{
+			Log.Debug("Received SlideshowContent");
+			pptvm.RunOnMainThread(() =>
+			{
+				pptvm.EnsureSlideCount(payload2.slideCount);
+			});
+		}
+	}
+	private void JumpToSlide_Received(Command cmd)
+	{
+		object payload = cmd.payload;
+		SlidePayload val = (SlidePayload)((payload is SlidePayload) ? payload : null);
+		PowerPointViewModel powerPointViewModel = (PowerPointViewModel)ViewModel;
+		if (powerPointViewModel != null && val != null)
+		{
+			Log.Debug("Displaying slide number {0}", new object[1] { val.slideNumber });
+			if (powerPointViewModel.SlideId != val.slideId && val.mediaCount >= 0)
+			{
+				clientAnalytics.LogEvent(AnalyticsNames.EventPPTSlideMediaObjects, (IDictionary<string, object>)new Dictionary<string, object>
+				{
+					{
+						AnalyticsNames.PropertyKeyPPTHasMedia,
+						(val.mediaCount > 0) ? AnalyticsNames.PropertyPPTHasMediaYes : AnalyticsNames.PropertyPPTHasMediaNo
+					},
+					{
+						AnalyticsNames.PropertyKeyMediaObjectsCount,
+						val.mediaCount
+					}
+				});
+			}
+			powerPointViewModel.SlideTitle = val.displayTitle;
+			powerPointViewModel.SlideShowLength = val.slideCount;
+			powerPointViewModel.SlideId = val.slideId;
+			powerPointViewModel.Media = val.media;
+			if (val.slideId > 0 && powerPointViewModel.Slides.Count >= val.slideId)
+			{
+				powerPointViewModel.CurrentSlide = powerPointViewModel.Slides[val.slideId - 1];
+			}
+		}
+	}
+}
+
+===== OfficeRemote_AppCore/Microsoft.Office.Glass.AppCore/PhoneCommandDispatcher.cs =====
+namespace Microsoft.Office.Glass.AppCore;
+internal class PhoneCommandDispatcher : CommandDispatcher
+{
+	private static ILogger Log = LogManager.GetCurrentClassLogger();
+	protected ViewModelBase ViewModel;
+	public PhoneCommandDispatcher(ICommandTransceiver trans, ViewModelBase viewModel)
+		: base(trans)
+	{
+		ViewModel = viewModel;
+	}
+	public void Invalidate()
+	{
+		((CommandDispatcher)this).UnsetTransceiver();
+		ViewModel = null;
+	}
+	protected override void Dispatch(Command cmd)
+	{
+		if (cmd != null && cmd.action != null && ((CommandDispatcher)this).GetActionHandler(cmd.action) != null)
+		{
+			Log.Trace("Dispatching in response to command {0}", new object[1] { cmd.action });
+		}
+		((CommandDispatcher)this).Dispatch(cmd);
+	}
+}
+
+===== OfficeRemote_AppCore/Microsoft.Office.Glass.AppCore.DataModels/DocList.cs =====
+namespace Microsoft.Office.Glass.AppCore.DataModels;
+internal class DocList
+{
+	internal bool IsLoaded;
+	private static ILogger Log = LogManager.GetCurrentClassLogger();
+	private Dictionary<string, Document> _documents;
+	private IConnectionHandler _connectionHandler;
+	internal event EventHandler DocumentListUpdated;
+	internal DocList(IConnectionHandler connectionHandler)
+	{
+		_documents = new Dictionary<string, Document>();
+		_connectionHandler = connectionHandler;
+		_connectionHandler.ConnectionEstablished += connectionHandler_ConnectionEstablished;
+		((ICommandTransceiver)_connectionHandler).CommandReceived += connectionHandler_CommandReceived;
+	}
+	private void AddDocument(Document document)
+	{
+		lock (this)
+		{
+			IsLoaded = true;
+			if (_documents.ContainsKey(document.Id.ToUpperInvariant()))
+			{
+				Log.Debug("Updating existing document {0}", new object[1] { document.Id });
+				_documents[document.Id.ToUpperInvariant()] = document;
+			}
+			else
+			{
+				Log.Debug("Adding new document", new object[1] { document.Id });
+				_documents.Add(document.Id.ToUpperInvariant(), document);
+			}
+		}
+		TriggerDocumentListUpdated();
+	}
+	internal Document GetDocumentFromDocId(string docId)
+	{
+		if (!_documents.TryGetValue(docId.ToUpperInvariant(), out var value))
+		{
+			return null;
+		}
+		return value;
+	}
+	private void Remove(string docId)
+	{
+		bool flag = false;
+		Log.Debug("Removing document {0}", new object[1] { docId });
+		GetDocumentFromDocId(docId)?.TriggerDocumentClosing();
+		lock (this)
+		{
+			if (_documents.ContainsKey(docId.ToUpperInvariant()))
+			{
+				_documents.Remove(docId.ToUpperInvariant());
+				flag = true;
+			}
+		}
+		if (flag)
+		{
+			TriggerDocumentListUpdated();
+		}
+	}
+	private void Clear()
+	{
+		Log.Debug("Cleared document list");
+		lock (this)
+		{
+			_documents.Clear();
+			IsLoaded = false;
+		}
+		TriggerDocumentListUpdated();
+	}
+	internal IEnumerable<Document> GetDocuments()
+	{
+		return _documents.Values;
+	}
+	private void TriggerDocumentListUpdated()
+	{
+		DocumentListUpdated?.Invoke(this, new EventArgs());
+	}
+	private void RequestDocumentListRefresh()
+	{
+		Command val = new Command();
+		val.source_uri = "com.microsoft.office.glass.phone";
+		val.target_uri = "com.microsoft.office.glass.service";
+		val.action = "GetAllOpenDocument";
+		Command val2 = val;
+		((ICommandTransceiver)_connectionHandler).Send(val2);
+	}
+	private void connectionHandler_ConnectionEstablished(object sender, EventArgs e)
+	{
+		RequestDocumentListRefresh();
+	}
+	private void connectionHandler_CommandReceived(object sender, CommandReceivedEventArgs e)
+	{
+		switch (e.command.action)
+		{
+		case "GetAllOpenDocumentResponse":
+			GetAllOpenDocumentResponse_Received(e.command);
+			break;
+		case "DocumentRegister":
+			DocumentOpened_Received(e.command);
+			break;
+		case "DocumentClosed":
+			DocumentClosed_Received(e.command);
+			break;
+		}
+	}
+	private void GetAllOpenDocumentResponse_Received(Command cmd)
+	{
+		object payload = cmd.payload;
+		DocumentListPayload val = (DocumentListPayload)((payload is DocumentListPayload) ? payload : null);
+		if (val != null)
+		{
+			LoadDocListFromPayload(this, val);
+		}
+	}
+	private void DocumentOpened_Received(Command cmd)
+	{
+		object payload = cmd.payload;
+		DocumentPayload val = (DocumentPayload)((payload is DocumentPayload) ? payload : null);
+		if (val != null)
+		{
+			Document documentFromPayload = GetDocumentFromPayload(val);
+			if (documentFromPayload != null)
+			{
+				AddDocument(documentFromPayload);
+			}
+		}
+	}
+	private void DocumentClosed_Received(Command cmd)
+	{
+		Remove(cmd.source_uri);
+	}
+	private void LoadDocListFromPayload(DocList list, DocumentListPayload payload)
+	{
+		list.Clear();
+		foreach (DocumentPayload document in payload.documents)
+		{
+			Document documentFromPayload = GetDocumentFromPayload(document);
+			if (documentFromPayload != null)
+			{
+				list.AddDocument(documentFromPayload);
+			}
+		}
+	}
+	private Document GetDocumentFromPayload(DocumentPayload d)
+	{
+		Document document = null;
+		if (d == null)
+		{
+			return null;
+		}
+		switch (d.metadata.AppUri)
+		{
+		case "com.microsoft.office.glass.excel":
+			document = new ExcelDocument();
+			break;
+		case "com.microsoft.office.glass.powerpoint":
+			document = new PPTDocument();
+			break;
+		case "com.microsoft.office.glass.word":
+			document = new WordDocument();
+			break;
+		}
+		if (document != null)
+		{
+			document.Id = d.docId;
+			document.Title = d.metadata.Title;
+			document.Metadata = d.metadata;
+			if (string.IsNullOrEmpty(document.Title))
+			{
+				char[] anyOf = new char[2] { '\\', '/' };
+				if (!string.IsNullOrEmpty(d.metadata.DocUri))
+				{
+					document.Title = d.metadata.DocUri.Substring(d.metadata.DocUri.LastIndexOfAny(anyOf) + 1);
+					document.Title = Uri.UnescapeDataString(document.Title);
+				}
+				else
+				{
+					document.Title = AppResources.DefaultDocumentTitle;
+				}
+			}
+		}
+		return document;
+	}
+}
+
+===== OfficeRemote_AppCore/Microsoft.Office.Glass.AppCore.DataModels/PPTDocument.cs =====
+namespace Microsoft.Office.Glass.AppCore.DataModels;
+public class PPTDocument : Document
+{
+	internal int CacheSequenceNumber;
+	internal List<Slide> Slides { get; private set; }
+	internal PPTDocument()
+	{
+		DocType = "com.microsoft.office.glass.powerpoint";
+		Slides = new List<Slide>();
+	}
+	internal void EnsureSlideCount(int p)
+	{
+		lock (Slides)
+		{
+			if (Slides.Count < p)
+			{
+				Slides.Capacity = p;
+				for (int i = Slides.Count; i < p; i++)
+				{
+					Slide slide = new Slide();
+					slide.Number = i + 1;
+					Slides.Add(slide);
+				}
+			}
+		}
+	}
+	internal void SetCacheSequenceNumber(int p)
+	{
+		if (p > CacheSequenceNumber)
+		{
+			CacheSequenceNumber = p;
+		}
+	}
+}
+
+===== OfficeRemote_AppCore/Microsoft.Office.Glass.AppCore.ViewModels/PowerPointViewModel.cs =====
+namespace Microsoft.Office.Glass.AppCore.ViewModels;
+public sealed class PowerPointViewModel : DocViewModelBase<PPTDocument>, IDisposable
+{
+	public static readonly string MediaList = "PowerPointMediaList";
+	public static readonly double BaselinePhoneHeight = 640.0;
+	public static readonly double ThumbnailHeightPercentage = 204.0 / BaselinePhoneHeight;
+	public static readonly int ThumbnailMaxHeight = 384;
+	private static ILogger Log = LogManager.GetCurrentClassLogger();
+	private ISettings _settings;
+	private IClientAnalytics clientAnalytics;
+	private bool laserPointerOn;
+	private double laserPointerXPos;
+	private double laserPointerYPos;
+	private string laserPointerToken;
+	private SlideItem _currentSlide = new SlideItem();
+	private string[] _slideShowDuration = new string[2];
+	private int _durationSeconds;
+	private DateTime _durationStartTime;
+	private Timer _durationUpdateTimer;
+	private bool _slideListPanelVisible;
+	private string _slideTitle = AppResources.LoadingText;
+	private int _slideShowLength;
+	private int _slideId;
+	private List<MediaObject> _media;
+	private List<SlideItem> _slides;
+	private PPTViewMode _currentViewMode;
+	public string Name => _document.Title;
+	public string NameUpper => StringExtensionMethods.ToUpper(_document.Title, CultureInfo.CurrentCulture);
+	public MvxCommand NextButton { get; private set; }
+	public MvxCommand PrevButton { get; private set; }
+	public MvxCommand GoToFirstSlide { get; private set; }
+	public MvxCommand GoToLastSlide { get; private set; }
+	public MvxCommand<SlideItem> GoToSlide { get; private set; }
+	public MvxCommand EndShow { get; private set; }
+	public MvxCommand ToggleLaserPointerMode { get; private set; }
+	public MvxCommand ToggleGridView { get; private set; }
+	public MvxCommand<Point> LaserStart { get; private set; }
+	public MvxCommand<Point> LaserContinue { get; private set; }
+	public MvxCommand<Point> LaserEnd { get; private set; }
+	public MvxCommand MediaPlayback { get; private set; }
+	public MvxCommand<MediaObject> SingleMediaPlayback { get; private set; }
+	public string SlideTitle
+	{
+		get
+		{
+			return _slideTitle;
+		}
+		set
+		{
+			if (!object.Equals(_slideTitle, value))
+			{
+				_slideTitle = value;
+				SendPropertyChange("SlideTitle");
+			}
+		}
+	}
+	public SlideItem CurrentSlide
+	{
+		get
+		{
+			return _currentSlide;
+		}
+		set
+		{
+			if (!object.Equals(_currentSlide, value))
+			{
+				_currentSlide = value;
+				SendPropertyChange("CurrentSlide");
+				SendPropertyChange("NextSlide");
+			}
+		}
+	}
+	public int SlideShowLength
+	{
+		get
+		{
+			return _slideShowLength;
+		}
+		set
+		{
+			if (_slideShowLength != value)
+			{
+				_slideShowLength = value;
+				SendPropertyChange("SlideShowLength");
+			}
+		}
+	}
+	public int SlideId
+	{
+		get
+		{
+			return _slideId;
+		}
+		set
+		{
+			if (_slideId != value)
+			{
+				_slideId = value;
+				SendPropertyChange("NextSlide");
+			}
+		}
+	}
+	public List<MediaObject> Media
+	{
+		get
+		{
+			return _media;
+		}
+		set
+		{
+			if (_media != value)
+			{
+				_media = value;
+				SendPropertyChange("Media");
+				SendPropertyChange("MediaButtonVisibility");
+			}
+		}
+	}
+	public bool MediaButtonVisibility
+	{
+		get
+		{
+			if (Media != null)
+			{
+				return Media.Count > 0;
+			}
+			return false;
+		}
+	}
+	public string[] SlideShowDuration => _slideShowDuration;
+	internal int SlideShowDurationSecondsTotal
+	{
+		get
+		{
+			return _durationSeconds;
+		}
+		set
+		{
+			_durationSeconds = value;
+			_durationStartTime = DateTime.Now.Subtract(new TimeSpan(0, 0, value));
+			UpdateSlideShowDurationString();
+		}
+	}
+	public SlideItem NextSlide
+	{
+		get
+		{
+			if (SlideId > 0 && Slides.Count > SlideId)
+			{
+				RequestSetNextSlideThumbnailVisible(value: true);
+				return Slides[SlideId];
+			}
+			RequestSetNextSlideThumbnailVisible(value: false);
+			return null;
+		}
+	}
+	public bool NextSlideThumbnailVisible { get; private set; }
+	public bool SlideListPanelVisible
+	{
+		get
+		{
+			return _slideListPanelVisible;
+		}
+		set
+		{
+			if (_slideListPanelVisible != value)
+			{
+				_slideListPanelVisible = value;
+				SendPropertyChange("SlideListPanelVisible");
+			}
+		}
+	}
+	public double NavButtonOpacity => 0.3;
+	public List<SlideItem> Slides => _slides;
+	public PPTViewMode CurrentViewMode
+	{
+		get
+		{
+			return _currentViewMode;
+		}
+		set
+		{
+			_currentViewMode = value;
+			_settings.SetSetting(OfficeRemoteSettings.PPTLastViewMode, _currentViewMode);
+			SendPropertyChange("CurrentViewMode");
+		}
+	}
+	public PowerPointViewModel()
+	{
+		_settings = Mvx.Resolve<IApplicationContext>().Settings;
+		clientAnalytics = Mvx.Resolve<IClientAnalytics>();
+		CurrentViewMode = _settings.GetSetting<PPTViewMode>(OfficeRemoteSettings.PPTLastViewMode);
+		laserPointerToken = Guid.NewGuid().ToString();
+		_slides = new List<SlideItem>();
+		dispatcher = new PPTCommandDispatcher((ICommandTransceiver)ConnectionContext.Connection, this);
+		NextButton = new MvxCommand((Action)SendNextSlide);
+		PrevButton = new MvxCommand((Action)SendPrevSlide);
+		GoToFirstSlide = new MvxCommand((Action)SendGoToFirstSlide);
+		GoToLastSlide = new MvxCommand((Action)SendGoToLastSlide);
+		Action<SlideItem> action = (SlideItem slide) =>
+		{
+			SendGoToSlide(slide.Number);
+		};
+		GoToSlide = new MvxCommand<SlideItem>(action);
+		EndShow = new MvxCommand((Action)SendEndShow);
+		ToggleLaserPointerMode = new MvxCommand((Action)DoToggleLaserPointerMode);
+		ToggleGridView = new MvxCommand((Action)DoToggleGridView);
+		LaserStart = new MvxCommand<Point>((Action<Point>)((Point pos) =>
+		{
+			StartLaserPointer(pos.X, pos.Y);
+		}));
+		LaserContinue = new MvxCommand<Point>((Action<Point>)((Point pos) =>
+		{
+			ContinueLaserPointer(pos.X, pos.Y);
+		}));
+		LaserEnd = new MvxCommand<Point>((Action<Point>)((Point pos) =>
+		{
+			EndLaserPointer();
+		}));
+		MediaPlayback = new MvxCommand((Action)MediaButtonClicked);
+		SingleMediaPlayback = new MvxCommand<MediaObject>((Action<MediaObject>)((MediaObject media) =>
+		{
+			SendMediaAction(media, (MediaActionType)3);
+		}));
+		Log.Assert(ConnectionContext.CurrentDocumentCache.CurrentDocument is PPTDocument, "CurrentDocumentCache.CurrentDocument is PPTDocument");
+		LoadDocument((PPTDocument)ConnectionContext.CurrentDocumentCache.CurrentDocument, beQuiet: false);
+		UpdateUI();
+		clientAnalytics.LogPageView(AnalyticsNames.PagePPTPresenter);
+		LogPageViewForCurrentView();
+	}
+	internal override void LoadDocument(PPTDocument document, bool beQuiet)
+	{
+		base.LoadDocument(document, beQuiet);
+		if (_document == null)
+		{
+			return;
+		}
+		if (_document.Slides.Count > 0)
+		{
+			lock (_document.Slides)
+			{
+				SetSlides(_document.Slides);
+			}
+		}
+		SlideshowRequest val = new SlideshowRequest();
+		val.thumbHeight = Math.Min((int)((double)PlatformInfo.Resolution.Y * ThumbnailHeightPercentage), ThumbnailMaxHeight);
+		val.cacheSequenceNumber = _document.CacheSequenceNumber;
+		SendCommand("GetSlideshowContent", val);
+	}
+	private void SetSlides(List<Slide> list)
+	{
+		_slides.Clear();
+		foreach (Slide item in list)
+		{
+			SlideItem slideItem = new SlideItem();
+			slideItem.SetFromSlide(item);
+			_slides.Add(slideItem);
+		}
+		SendPropertyChange("Slides");
+	}
+	internal override void ActivateDocument()
+	{
+		base.ActivateDocument();
+		if (_document != null)
+		{
+			SendCommand("StartPresentation", null);
+			StartDurationTimer();
+		}
+	}
+	internal void SendNextSlide()
+	{
+		HapticFeedback.DoHapticFeedback((HapticPattern)0);
+		SendCommand("PageDown", null);
+		clientAnalytics.LogEvent(AnalyticsNames.EventPPTNext, (IDictionary<string, object>)new Dictionary<string, object> { 
+		{
+			AnalyticsNames.PropertyKeyPPTNavType,
+			AnalyticsNames.PropertyPPTNavTypeButton
+		} });
+	}
+	internal void SendPrevSlide()
+	{
+		HapticFeedback.DoHapticFeedback((HapticPattern)1);
+		SendCommand("PageUp", null);
+		clientAnalytics.LogEvent(AnalyticsNames.EventPPTPrevious, (IDictionary<string, object>)new Dictionary<string, object> { 
+		{
+			AnalyticsNames.PropertyKeyPPTNavType,
+			AnalyticsNames.PropertyPPTNavTypeButton
+		} });
+	}
+	internal void SendGoToSlide(int slideNumber)
+	{
+		SlideNumber val = new SlideNumber();
+		val.slideNumber = slideNumber;
+		SendCommand("GoToSlide", val);
+		SlideListPanelVisible = false;
+		clientAnalytics.LogEvent(AnalyticsNames.EventPPTThumbnailViewExit, (IDictionary<string, object>)new Dictionary<string, object> { 
+		{
+			AnalyticsNames.PropertyKeyPPTThumbnailViewExitType,
+			AnalyticsNames.PropertyPPTThumbnailViewTappedSlide
+		} });
+	}
+	internal void SendGoToFirstSlide()
+	{
+		SendCommand("GoToFirstSlide", null);
+		clientAnalytics.LogEvent(AnalyticsNames.EventPPTFirstSlide);
+	}
+	internal void SendGoToLastSlide()
+	{
+		SendCommand("GoToLastSlide", null);
+		clientAnalytics.LogEvent(AnalyticsNames.EventPPTLastSlide);
+	}
+	internal void SendEndShow()
+	{
+		SendCommand("EndPresentation", null);
+		clientAnalytics.LogEvent(AnalyticsNames.EventPPTEndShow);
+	}
+	internal void DoToggleLaserPointerMode()
+	{
+		CurrentViewMode = ((CurrentViewMode != PPTViewMode.PortraitLaser) ? PPTViewMode.PortraitLaser : PPTViewMode.Classic);
+		LogPageViewForCurrentView();
+	}
+	internal void LogPageViewForCurrentView()
+	{
+		clientAnalytics.LogPageView((CurrentViewMode == PPTViewMode.PortraitLaser) ? AnalyticsNames.PagePPTPreview : AnalyticsNames.PagePPTTimer);
+	}
+	internal void DoToggleGridView()
+	{
+		SlideListPanelVisible = !_slideListPanelVisible;
+		clientAnalytics.LogEvent(AnalyticsNames.EventPPTThumbnailViewEnter);
+		clientAnalytics.LogPageView(AnalyticsNames.PagePPTThumbnail);
+	}
+	private void SendCommand(string action, object payload)
+	{
+		PPTDocument document = _document;
+		if (document != null)
+		{
+			SendCommand(document.Id, action, payload);
+		}
+	}
+	internal void SendLaserPointer(bool p, double xPos, double yPos, string token)
+	{
+		LaserPointerPayload val = new LaserPointerPayload();
+		val.pointerOn = p;
+		val.token = token;
+		val.xPos = xPos;
+		val.yPos = yPos;
+		SendCommand("LaserPointer", val);
+	}
+	internal void StartLaserPointer(double xPos, double yPos)
+	{
+		laserPointerOn = true;
+		laserPointerXPos = xPos;
+		laserPointerYPos = yPos;
+		RequestSetNextSlideThumbnailVisible(value: false);
+		Task.Run(() =>
+		{
+			RunLaserPointer();
+		});
+	}
+	internal void ContinueLaserPointer(double xPos, double yPos)
+	{
+		laserPointerXPos = xPos;
+		laserPointerYPos = yPos;
+	}
+	internal void EndLaserPointer()
+	{
+		RequestSetNextSlideThumbnailVisible(value: true);
+		laserPointerOn = false;
+	}
+	internal void RunLaserPointer()
+	{
+		while (laserPointerOn)
+		{
+			SendLaserPointer(p: true, laserPointerXPos, laserPointerYPos, laserPointerToken);
+			Task.Delay(20).Wait();
+		}
+		SendLaserPointer(p: false, 0.0, 0.0, laserPointerToken);
+	}
+	private void StartDurationTimer()
+	{
+		_durationStartTime = DateTime.Now;
+		if (_durationUpdateTimer == null)
+		{
+			_durationUpdateTimer = new Timer((TimerCallback)UpdateSlideShowDuration, (object)null, 0, 1000);
+		}
+	}
+	private void StopDurationTimer()
+	{
+		if (_durationUpdateTimer != null)
+		{
+			_durationUpdateTimer.Dispose();
+			((CancellationTokenSource)(object)_durationUpdateTimer).Token.WaitHandle.WaitOne();
+			_durationUpdateTimer = null;
+		}
+	}
+	private void UpdateSlideShowDuration(object state)
+	{
+		_durationSeconds = (int)DateTime.Now.Subtract(_durationStartTime).TotalSeconds;
+		UpdateSlideShowDurationString();
+	}
+	private void UpdateSlideShowDurationString()
+	{
+		TimeSpan timeSpan = new TimeSpan(0, 0, _durationSeconds);
+		int num = 0;
+		_slideShowDuration[0] = string.Empty;
+		_slideShowDuration[1] = string.Empty;
+		int num2 = (int)Math.Floor(timeSpan.TotalHours);
+		if (num2 >= 1)
+		{
+			num = 1;
+			string[] slideShowDuration;
+			string[] array = (slideShowDuration = _slideShowDuration);
+			int num3 = num;
+			nint num4 = num3;
+			array[num3] = slideShowDuration[num4] + num2.ToString(CultureInfo.InvariantCulture) + ":";
+		}
+		int num5 = timeSpan.Minutes / 10;
+		if (num5 > 0)
+		{
+			num = 1;
+		}
+		string[] slideShowDuration2;
+		string[] array2 = (slideShowDuration2 = _slideShowDuration);
+		int num6 = num;
+		nint num7 = num6;
+		array2[num6] = slideShowDuration2[num7] + num5.ToString(CultureInfo.InvariantCulture);
+		int num8 = timeSpan.Minutes % 10;
+		if (num8 > 0)
+		{
+			num = 1;
+		}
+		string[] slideShowDuration3;
+		string[] array3 = (slideShowDuration3 = _slideShowDuration);
+		int num9 = num;
+		nint num10 = num9;
+		array3[num9] = slideShowDuration3[num10] + num8.ToString(CultureInfo.InvariantCulture);
+		string[] slideShowDuration4;
+		(slideShowDuration4 = _slideShowDuration)[1] = slideShowDuration4[1] + string.Format(CultureInfo.InvariantCulture, ":{0:00}", new object[1] { timeSpan.Seconds });
+		SendPropertyChange("SlideShowDuration");
+	}
+	public void RequestSetNextSlideThumbnailVisible(bool value)
+	{
+		bool nextSlideThumbnailVisible = NextSlideThumbnailVisible;
+		NextSlideThumbnailVisible = _settings.GetSetting<bool>(OfficeRemoteSettings.ShowNextSlideThumbnail) && value;
+		if (nextSlideThumbnailVisible != NextSlideThumbnailVisible)
+		{
+			SendPropertyChange("NextSlideThumbnailVisible");
+		}
+	}
+	internal void EnsureSlideCount(int p)
+	{
+		if (p == 0)
+		{
+			SlideTitle = string.Empty;
+		}
+		if (Slides.Count < p)
+		{
+			Slides.Capacity = p;
+			for (int i = Slides.Count; i < p; i++)
+			{
+				SlideItem slideItem = new SlideItem();
+				slideItem.Number = i + 1;
+				Slides.Add(slideItem);
+			}
+			SendPropertyChange("Slides");
+		}
+	}
+	public void Dispose()
+	{
+		StopDurationTimer();
+		GC.SuppressFinalize(this);
+	}
+	public void UpdateUI()
+	{
+		RequestSetNextSlideThumbnailVisible(SlideId > 0 && Slides.Count > SlideId);
+	}
+	internal void MediaButtonClicked()
+	{
+		clientAnalytics.LogEvent(AnalyticsNames.EventPPTMediaPlayPauseButton);
+		if (Media != null)
+		{
+			if (Media.Count == 1)
+			{
+				SendMediaAction(Media[0], (MediaActionType)3);
+				HapticFeedback.DoHapticFeedback((HapticPattern)2);
+			}
+			else if (Media.Count > 1)
+			{
+				HapticFeedback.DoHapticFeedback((HapticPattern)3);
+				ViewModelBase.TriggerNext(this, MediaList);
+				clientAnalytics.LogPageView(AnalyticsNames.PagePPTMediaList);
+			}
+		}
+	}
+	internal void SendMediaAction(MediaObject media, MediaActionType type = (MediaActionType)3)
+	{
+		MediaAction val = new MediaAction();
+		val.shapeId = media.shapeId;
+		val.action = type;
+		SendCommand("ControlMedia", val);
+	}
+}
+
+===== OfficeRemote_AppCore/Microsoft.Office.Glass.AppCore.ViewModels/SlideItem.cs =====
+namespace Microsoft.Office.Glass.AppCore.ViewModels;
+public class SlideItem : NotifyPropertyChanged
+{
+	private string _title;
+	private string _notes = AppResources.LoadingText;
+	private byte[] _thumbnail;
+	private int _number;
+	private string _sectionName;
+	private bool _hidden;
+	public string Title
+	{
+		get
+		{
+			return _title;
+		}
+		set
+		{
+			if (!object.Equals(_title, value))
+			{
+				_title = value;
+				((NotifyPropertyChanged)this).SendPropertyChange("Title");
+			}
+		}
+	}
+	public string Notes
+	{
+		get
+		{
+			return _notes;
+		}
+		set
+		{
+			if (!object.Equals(_notes, value))
+			{
+				_notes = value;
+				((NotifyPropertyChanged)this).SendPropertyChange("Notes");
+				((NotifyPropertyChanged)this).SendPropertyChange("HasNotes");
+			}
+		}
+	}
+	public bool HasNotes => _notes.Length > 0;
+	public byte[] Thumbnail
+	{
+		get
+		{
+			return _thumbnail;
+		}
+		set
+		{
+			if (!object.Equals(_thumbnail, value))
+			{
+				_thumbnail = value;
+				((NotifyPropertyChanged)this).SendPropertyChange("ThumbnailSource");
+			}
+		}
+	}
+	public int Number
+	{
+		get
+		{
+			return _number;
+		}
+		set
+		{
+			if (_number != value)
+			{
+				_number = value;
+				((NotifyPropertyChanged)this).SendPropertyChange("Number");
+			}
+		}
+	}
+	public string SectionName
+	{
+		get
+		{
+			return _sectionName;
+		}
+		set
+		{
+			if (!object.Equals(_sectionName, value))
+			{
+				_sectionName = value;
+				((NotifyPropertyChanged)this).SendPropertyChange("SectionName");
+			}
+		}
+	}
+	public bool SectionNameVisible => !string.IsNullOrWhiteSpace(_sectionName);
+	public bool Hidden
+	{
+		get
+		{
+			return _hidden;
+		}
+		set
+		{
+			if (_hidden != value)
+			{
+				_hidden = value;
+				((NotifyPropertyChanged)this).SendPropertyChange("Hidden");
+			}
+		}
+	}
+	public IImageSource ThumbnailSource
+	{
+		get
+		{
+			if (Thumbnail != null)
+			{
+				return ImageSourceHelper.Factory.GetImage(Thumbnail);
+			}
+			return ImageSourceHelper.Factory.GetImage(StockImage.BlankSlidePlaceholder);
+		}
+	}
+	internal void SetFromSlide(Slide s)
+	{
+		Title = s.Title;
+		Notes = s.Notes;
+		SectionName = s.SectionName;
+		Thumbnail = s.Thumbnail;
+		Number = s.Number;
+		SectionName = s.SectionName;
+		Hidden = s.Hidden;
+	}
+}
+
+===== OfficeRemote_AppCore/Microsoft.Office.Glass.AppCore.ViewModels/DocViewModelBase.cs =====
+namespace Microsoft.Office.Glass.AppCore.ViewModels;
+public abstract class DocViewModelBase<T> : ViewModelBase where T : Document
+{
+	private static ILogger Log = LogManager.GetCurrentClassLogger();
+	private bool isClosing;
+	private object closingLock = new object();
+	internal PhoneCommandDispatcher dispatcher;
+	internal IConnectionContext ConnectionContext = Mvx.Resolve<IConnectionContext>();
+	internal T _document { get; private set; }
+	public string DocumentId
+	{
+		get
+		{
+			if (_document == null)
+			{
+				return null;
+			}
+			T document = _document;
+			return document.Id;
+		}
+	}
+	public MvxCommand GoSettings
+	{
+		get
+		{
+			return new MvxCommand((Action)(() =>
+			{
+				ViewModelBase.TriggerSettings(this);
+			}));
+		}
+	}
+	public MvxCommand SendFeedback
+	{
+		get
+		{
+			return new MvxCommand((Action)(() =>
+			{
+				ViewModelBase.TriggerSend(this);
+			}));
+		}
+	}
+	public MvxCommand GoHelp
+	{
+		get
+		{
+			return new MvxCommand((Action)(() =>
+			{
+				Mvx.Resolve<IHyperlink>().OpenBrowser(AppResources.FTUXLearnMoreLinkUrl);
+			}));
+		}
+	}
+	public MvxCommand BringToFront
+	{
+		get
+		{
+			return new MvxCommand((Action)(() =>
+			{
+				ActivateDocument();
+			}));
+		}
+	}
+	public override void Invalidate()
+	{
+		base.Invalidate();
+		dispatcher.Invalidate();
+		dispatcher = null;
+	}
+	internal virtual void LoadDocument(T document, bool beQuiet)
+	{
+		if (!object.Equals(document, _document))
+		{
+			if (_document != null)
+			{
+				UnloadCurrentDocument();
+			}
+			_document = document;
+			if (_document != null)
+			{
+				RegisterDocumentEventHandlers();
+			}
+			if (!beQuiet)
+			{
+				ActivateDocument();
+			}
+		}
+	}
+	internal virtual void UnloadCurrentDocument()
+	{
+		UnregisterDocumentEventHandlers();
+		_document = null;
+	}
+	protected virtual void RegisterDocumentEventHandlers()
+	{
+		if (_document != null)
+		{
+			_document.DocumentClosing += OnDocumentClosing;
+		}
+	}
+	protected virtual void UnregisterDocumentEventHandlers()
+	{
+		if (_document != null)
+		{
+			_document.DocumentClosing -= OnDocumentClosing;
+		}
+	}
+	internal virtual void LoadDocument(string docId, bool beQuiet)
+	{
+		Log.Assert(ConnectionContext.DocList != null, "ConnectionContext.DocList != null");
+		T document = (T)ConnectionContext.DocList.GetDocumentFromDocId(docId);
+		LoadDocument(document, beQuiet);
+	}
+	protected virtual void OnDocumentClosing(object sender, EventArgs e)
+	{
+		Log.Debug("Opened document has been closed, now backing out");
+		TriggerCurrentDocumentClosing();
+	}
+	internal virtual void ActivateDocument()
+	{
+	}
+	protected void SendCommand(string target, string action, object payload)
+	{
+		Command val = new Command();
+		val.source_uri = "com.microsoft.office.glass.phone";
+		val.target_uri = target;
+		val.action = action;
+		val.payload = payload;
+		((ICommandTransceiver)ConnectionContext.Connection).Send(val);
+	}
+	internal void TriggerCurrentDocumentClosing()
+	{
+		lock (closingLock)
+		{
+			if (isClosing)
+			{
+				return;
+			}
+			isClosing = true;
+		}
+		ViewModelBase.TriggerExitDocument(this);
+	}
+	internal void RunOnMainThread(Action a)
+	{
+		((MvxMainThreadDispatchingObject)this).InvokeOnMainThread(a);
+	}
+}
+
+===== OfficeRemote_AppCore/Microsoft.Office.Glass.AppCore.ViewModels/DocListViewModel.cs =====
+namespace Microsoft.Office.Glass.AppCore.ViewModels;
+public class DocListViewModel : ViewModelBase
+{
+	private static ILogger Log = LogManager.GetCurrentClassLogger();
+	private IConnectionContext _connectionContext;
+	private IClientAnalytics _clientAnalytics;
+	private DocList _doclist;
+	private Collection<DocItem> _documents;
+	public Collection<DocItem> Documents
+	{
+		get
+		{
+			return _documents;
+		}
+		private set
+		{
+			_documents = value;
+			((MvxNotifyPropertyChanged)this).RaisePropertyChanged<Collection<DocItem>>((Expression<Func<Collection<DocItem>>>)(() => Documents));
+		}
+	}
+	public bool NoDocsMessageVisibility => Documents.Count == 0;
+	public bool ServerUpdateAvailableVisibility => _connectionContext.Connection.IsServerUpdateAvailable;
+	public MvxCommand<DocItem> DocumentSelectedCommand { get; private set; }
+	public MvxCommand GoToSettingsCommand { get; private set; }
+	public MvxCommand GoToHelpCommand { get; private set; }
+	public MvxCommand SendFeedbackCommand { get; private set; }
+	public DocListViewModel()
+	{
+		_connectionContext = Mvx.Resolve<IConnectionContext>();
+		_clientAnalytics = Mvx.Resolve<IClientAnalytics>();
+		_documents = new ObservableCollection<DocItem>();
+		_doclist = _connectionContext.DocList;
+		_doclist.DocumentListUpdated += OnDocumentListUpdated;
+		Action<DocItem> action = (DocItem doc) =>
+		{
+			_connectionContext.CurrentDocumentCache.CurrentDocument = doc.Document;
+			string value = doc.Type.ToString();
+			_clientAnalytics.LogEvent(AnalyticsNames.EventOpenedDocument, (IDictionary<string, object>)new Dictionary<string, object> { 
+			{
+				AnalyticsNames.PropertyKeyOpenedDocumentType,
+				value
+			} });
+			ViewModelBase.TriggerNext(this);
+		};
+		DocumentSelectedCommand = new MvxCommand<DocItem>(action);
+		GoToSettingsCommand = new MvxCommand((Action)(() =>
+		{
+			ViewModelBase.TriggerSettings(this);
+		}));
+		GoToHelpCommand = new MvxCommand((Action)(() =>
+		{
+			Mvx.Resolve<IHyperlink>().OpenBrowser(AppResources.FTUXLearnMoreLinkUrl);
+		}));
+		SendFeedbackCommand = new MvxCommand((Action)(() =>
+		{
+			ViewModelBase.TriggerSend(this);
+		}));
+		SyncDocListWithModel();
+		_clientAnalytics.LogPageView(AnalyticsNames.PageDocList);
+	}
+	private void OnDocumentListUpdated(object sender, EventArgs e)
+	{
+		((MvxMainThreadDispatchingObject)this).InvokeOnMainThread((Action)(() =>
+		{
+			SyncDocListWithModel();
+		}));
+	}
+	private void SyncDocListWithModel()
+	{
+		_documents.Clear();
+		lock (_doclist)
+		{
+			foreach (Document document in _doclist.GetDocuments())
+			{
+				int i;
+				for (i = 0; i < Documents.Count && string.Compare(Documents[i].Title, document.Title, StringComparison.CurrentCultureIgnoreCase) < 0; i++)
+				{
+				}
+				Documents.Insert(i, new DocItem(document));
+			}
+		}
+		((MvxNotifyPropertyChanged)this).RaisePropertyChanged<Collection<DocItem>>((Expression<Func<Collection<DocItem>>>)(() => Documents));
+		((MvxNotifyPropertyChanged)this).RaisePropertyChanged<bool>((Expression<Func<bool>>)(() => NoDocsMessageVisibility));
+		((MvxNotifyPropertyChanged)this).RaisePropertyChanged<bool>((Expression<Func<bool>>)(() => ServerUpdateAvailableVisibility));
+	}
+}
